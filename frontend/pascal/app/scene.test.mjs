@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { ItemNode } from '@pascal-app/core'
 import { furnitureById } from './furniture-catalog.mjs'
-import { importWeek13Layout, layoutDocument, startingScene } from './scene.mjs'
+import { findWallMount, importWeek13Layout, layoutDocument, mountedPlanPosition, startingScene } from './scene.mjs'
 
 const fixture = JSON.parse(readFileSync(new URL(
   '../../../docs/contracts/week-13/layout.v1.json', import.meta.url,
@@ -77,4 +77,26 @@ test('a configured vase saves its authored asset and exact transform beside the 
   assert.deepEqual(saved.scene.nodes.item_vase.position, [-1.255, 0, 0.76])
   assert.deepEqual(saved.scene.nodes.item_vase.rotation, [0, Math.PI / 4, 0])
   assert.deepEqual(saved.bindings, { item_imported: 'lamp-7' })
+})
+
+test('the AC mount uses the clicked face and survives serialization beside the lamp', () => {
+  const imported = importWeek13Layout(fixture)
+  const { scene, bindings } = imported
+  const wall = scene.nodes.wall_imported
+  const asset = furnitureById('wall-ac')
+  const mount = findWallMount(scene.nodes, wall.parentId, asset, 1.8, 2.35)
+  assert.equal(mount.parentId, wall.id)
+  assert.equal(mount.side, 'back')
+  assert.equal(mount.position[1], 1.85)
+  assert.equal(mount.rotation[1], Math.PI)
+  const [x, z] = mountedPlanPosition({ ...mount, asset }, wall)
+  assert(Math.abs(x - 1.863) < 0.01)
+  assert(Math.abs(z - 2.303) < 0.01)
+  assert.equal(findWallMount(scene.nodes, wall.parentId, asset, 0, 4), undefined)
+  const ac = ItemNode.parse({ ...mount, id: 'item_ac', asset })
+  scene.nodes[ac.id] = ac
+  wall.children = [ac.id]
+  const saved = JSON.parse(JSON.stringify(layoutDocument(scene, { ...bindings, [ac.id]: 'ac-1' })))
+  assert.deepEqual(saved.bindings, { item_imported: 'lamp-7', item_ac: 'ac-1' })
+  assert.deepEqual(saved.scene.nodes[ac.id], ac)
 })

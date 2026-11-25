@@ -127,3 +127,76 @@ def test_furnished_pascal_layout_survives_restart_beside_the_home3d_layout(tmp_p
         assert client.get(PASCAL_PATH).json() == document
         assert client.get(LEGACY_PATH).json() == legacy
         assert client.get("/api/devices/lamp-7/state").json()["value"] is False
+
+
+def test_wall_ac_saves_its_mount_and_binding_beside_the_lamp(tmp_path):
+    database = tmp_path / "smart-home.sqlite3"
+    document = {
+        "version": 1,
+        "id": "week-13",
+        "scene": {
+            "rootNodeIds": ["site_demo"],
+            "nodes": {
+                "site_demo": {
+                    "id": "site_demo",
+                    "type": "site",
+                    "children": ["building_demo"],
+                },
+                "building_demo": {
+                    "id": "building_demo",
+                    "type": "building",
+                    "parentId": "site_demo",
+                    "children": ["level_demo"],
+                },
+                "level_demo": {
+                    "id": "level_demo",
+                    "type": "level",
+                    "parentId": "building_demo",
+                    "children": ["wall_demo", "item_lamp"],
+                },
+                "wall_demo": {
+                    "id": "wall_demo",
+                    "type": "wall",
+                    "parentId": "level_demo",
+                    "start": [-2, 1],
+                    "end": [2, 1],
+                    "children": ["item_ac"],
+                },
+                "item_lamp": {
+                    "id": "item_lamp",
+                    "type": "item",
+                    "parentId": "level_demo",
+                    "asset": {"id": "floor-lamp"},
+                    "position": [-1, 0, 0],
+                    "rotation": [0, 0, 0],
+                },
+                "item_ac": {
+                    "id": "item_ac",
+                    "type": "item",
+                    "parentId": "wall_demo",
+                    "asset": {"id": "wall-ac", "attachTo": "wall-side"},
+                    "side": "back",
+                    "position": [2, 1.85, -0.075],
+                    "rotation": [0, 3.14159, 0],
+                },
+            },
+        },
+        "bindings": {"item_lamp": "lamp-7", "item_ac": "ac-1"},
+    }
+    with TestClient(create_app(database)) as client:
+        assert client.put(PASCAL_PATH, json=document).json() == document
+
+        for field, value in (("parentId", "level_demo"), ("side", "ceiling")):
+            invalid = deepcopy(document)
+            invalid["scene"]["nodes"]["item_ac"][field] = value
+            assert client.put(PASCAL_PATH, json=invalid).status_code == 422
+
+        copied = deepcopy(document)
+        copied_nodes = copied["scene"]["nodes"]
+        copied_nodes["item_copy"] = copied_nodes["item_ac"] | {"id": "item_copy"}
+        copied_nodes["wall_demo"]["children"].append("item_copy")
+        copied["bindings"]["item_copy"] = "ac-1"
+        assert client.put(PASCAL_PATH, json=copied).status_code == 422
+
+    with TestClient(create_app(database)) as client:
+        assert client.get(PASCAL_PATH).json() == document

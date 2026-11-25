@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 from math import cos, radians, sin
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -44,6 +45,8 @@ def render(asset, png):
     center = (minimum + maximum) / 2
     size = max(maximum - minimum)
     pitch = radians(62 if asset["dimensions"][1] < size * 0.1 else 35)
+    if asset.get("attachTo") == "wall-side":
+        pitch = radians(-12)  # Reveal the outlet below the front fascia.
     yaw = radians(30)
     offset = Vector((cos(pitch) * sin(yaw), -cos(pitch) * cos(yaw), sin(pitch)))
     bpy.ops.object.camera_add(location=center + offset * size * 4)
@@ -83,7 +86,10 @@ def render(asset, png):
 with TemporaryDirectory() as temp:
     png = Path(temp) / "preview.png"
     catalog = json.loads((PROJECT / "app" / "furniture-catalog.json").read_text())
+    selected = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     for asset in catalog:
+        if selected and asset["id"] not in selected:
+            continue
         thumbnail = PUBLIC / asset["thumbnail"].lstrip("/")
         thumbnail.parent.mkdir(parents=True, exist_ok=True)
         render(asset, png)

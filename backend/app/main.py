@@ -11,10 +11,16 @@ from fastapi.responses import JSONResponse
 from starlette.convertors import PathConvertor, register_url_convertor
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from app.control import CommandService, UnknownDeviceError
-from app.device import SimulatedLamp
+from app.control import (
+    CommandService,
+    InvalidCommandPlanError,
+    UnknownDeviceError,
+    UnsupportedCapabilityError,
+)
+from app.device import SimulatedDevice
+from app.device_config import DEVICES
 from app.domain import CommandIntent
-from app.models import LayoutDocument, PascalLayoutDocument, PowerCommandRequest
+from app.models import LayoutDocument, ManualCommandRequest, PascalLayoutDocument
 from app.persistence import SqliteStore
 from app.realtime import EventHub
 from app.strategy import ManualCommandStrategy
@@ -52,7 +58,7 @@ def create_app(
         resolved_timeout = float(
             os.environ.get("SMART_HOME_COMMAND_TIMEOUT_SECONDS", "1.0")
         )
-    device = SimulatedLamp(
+    device = SimulatedDevice(
         mode=simulator_mode or os.environ.get("SMART_HOME_SIMULATOR_MODE", "success"),
         delay_seconds=float(os.environ.get("SMART_HOME_SIMULATOR_DELAY_SECONDS", "0")),
     )
@@ -90,7 +96,11 @@ def create_app(
                 "error": {
                     "code": "invalid_command" if is_command else "invalid_layout",
                     "message": (
-                        "Expected a valid power command."
+                        (
+                            "Expected a valid power command."
+                            if "/devices/lamp-7/" in request.url.path
+                            else "Expected a valid device command."
+                        )
                         if is_command
                         else "Expected a valid Week 13 layout."
                     ),
@@ -147,8 +157,19 @@ def create_app(
         document = layout.model_dump(mode="json", exclude_unset=True)
         return save_layout(PASCAL_LAYOUT_KEY, document) or document
 
+    def device_snapshot(device_id: str) -> dict[str, object]:
+        return {
+            "capabilities": {
+                key: capability.as_dict()
+                for key, capability in DEVICES[device_id].items()
+            },
+            "states": [state.as_dict() for state in store.get_device_states(device_id)],
+        }
+
     @application.get("/api/devices/{device_id}/state", response_model=None)
-    def get_lamp_state(device_id: str) -> dict[str, object] | JSONResponse:
+    def get_device_state(device_id: str) -> dict[str, object] | JSONResponse:
+        if device_id != "lamp-7" and device_id in DEVICES:
+            return device_snapshot(device_id)
         state = store.get_device_state(device_id)
         if state is None:
             return JSONResponse(
@@ -165,7 +186,7 @@ def create_app(
     @application.post("/api/devices/{device_id}/commands", response_model=None)
     async def post_command(
         device_id: str,
-        command_request: PowerCommandRequest,
+        command_request: ManualCommandRequest,
     ) -> dict[str, object] | JSONResponse:
         intent = CommandIntent(
             request_id=command_request.requestId,
@@ -173,7 +194,7 @@ def create_app(
             value=command_request.value,
         )
         try:
-            acceptance = strategy.submit_power(device_id, intent)
+            acceptance = strategy.submit(device_id, intent)
         except UnknownDeviceError:
             return JSONResponse(
                 status_code=404,
@@ -181,6 +202,25 @@ def create_app(
                     "error": {
                         "code": "device_not_found",
                         "message": "The requested device does not exist.",
+                    }
+                },
+            )
+        except InvalidCommandPlanError as error:
+            unsupported = device_id != "lamp-7" and isinstance(
+                error, UnsupportedCapabilityError
+            )
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "error": {
+                        "code": "unsupported_capability"
+                        if unsupported
+                        else "invalid_command",
+                        "message": (
+                            "Expected a valid power command."
+                            if device_id == "lamp-7"
+                            else str(error)
+                        ),
                     }
                 },
             )
@@ -219,10 +259,16 @@ def create_app(
     async def websocket_endpoint(websocket: WebSocket) -> None:
         await websocket.accept()
         queue = await events.subscribe()
+        all_devices = websocket.query_params.get("devices") == "all"
 
         async def send_events(cancel_scope: CancelScope) -> None:
             while True:
                 event = await queue.get()
+                if (
+                    not all_devices
+                    and event.get("command", {}).get("deviceId") != "lamp-7"
+                ):
+                    continue
                 try:
                     await websocket.send_json(event)
                 except WebSocketDisconnect as error:
@@ -242,13 +288,16 @@ def create_app(
                 await websocket.close(code=1011)
                 return
 
-            await websocket.send_json(
-                {
-                    "type": "snapshot",
-                    "revision": store.get_stream_revision(),
-                    "state": state.as_dict(),
+            snapshot = {
+                "type": "snapshot",
+                "revision": store.get_stream_revision(),
+                "state": state.as_dict(),
+            }
+            if all_devices:
+                snapshot["devices"] = {
+                    device_id: device_snapshot(device_id) for device_id in DEVICES
                 }
-            )
+            await websocket.send_json(snapshot)
             async with create_task_group() as tasks:
                 tasks.start_soon(send_events, tasks.cancel_scope)
                 while (await websocket.receive())["type"] != "websocket.disconnect":

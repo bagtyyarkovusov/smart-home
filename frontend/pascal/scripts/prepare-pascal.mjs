@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { cp, readFile, writeFile } from 'node:fs/promises'
 
 // The published editor ships TSX and a tsconfig that extends an unpublished
 // monorepo config. Give the Next compiler the JSX setting it needs.
@@ -27,3 +27,7 @@ for (const axis of [0, 1, 2]) {
   panel = panel.replace(original, centimetres)
 }
 if (source !== panel) await writeFile(panelPath, panel)
+
+// The embedded viewer also loads its own Draco-compressed scene assets.
+await cp(new URL('../node_modules/three/examples/jsm/libs/draco/gltf/', import.meta.url),
+  new URL('../public/decoders/draco/', import.meta.url), { recursive: true })
