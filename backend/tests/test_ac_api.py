@@ -10,6 +10,16 @@ COMMANDS = "/api/devices/ac-1/commands"
 SOCKET = "/api/ws?devices=all"
 
 
+def test_unknown_target_preserves_legacy_command_validation(tmp_path):
+    with TestClient(create_app(tmp_path / "legacy.sqlite3")) as client:
+        response = client.post(
+            "/api/devices/missing/commands",
+            json={"requestId": "legacy", "capability": "power", "value": 1},
+        )
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "invalid_command"
+
+
 def test_ac_typed_confirmations_and_replay_survive_restart(tmp_path, caplog):
     caplog.set_level(logging.INFO, logger="app.commands")
     database = tmp_path / "ac.sqlite3"

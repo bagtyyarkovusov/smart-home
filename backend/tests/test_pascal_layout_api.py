@@ -186,6 +186,14 @@ def test_wall_ac_saves_its_mount_and_binding_beside_the_lamp(tmp_path):
     with TestClient(create_app(database)) as client:
         assert client.put(PASCAL_PATH, json=document).json() == document
 
+        for position in ([3.8, 1.85, -0.075], [2, 2.4, -0.075]):
+            overhang = deepcopy(document)
+            overhang["scene"]["nodes"]["item_ac"]["position"] = position
+            response = client.put(PASCAL_PATH, json=overhang)
+            assert response.status_code == 422
+            assert response.json()["error"]["code"] == "invalid_layout"
+            assert client.get(PASCAL_PATH).json() == document
+
         for field, value in (("parentId", "level_demo"), ("side", "ceiling")):
             invalid = deepcopy(document)
             invalid["scene"]["nodes"]["item_ac"][field] = value

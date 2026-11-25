@@ -1,4 +1,17 @@
-import { cp, readFile, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
+
+function replaceOnce(source, before, after, feature) {
+  if (source.includes(after)) return source
+  if (source.split(before).length !== 2) throw new Error(`Pascal changed. Recheck ${feature}.`)
+  return source.replace(before, after)
+}
+
+async function patchPascal(relativePath, before, after, feature) {
+  const path = new URL(`../node_modules/@pascal-app/${relativePath}`, import.meta.url)
+  const source = await readFile(path, 'utf8')
+  const patched = replaceOnce(source, before, after, feature)
+  if (source !== patched) await writeFile(path, patched)
+}
 
 // The published editor ships TSX and a tsconfig that extends an unpublished
 // monorepo config. Give the Next compiler the JSX setting it needs.
@@ -26,8 +39,26 @@ for (const axis of [0, 1, 2]) {
   if (!panel.includes(original)) throw new Error('Pascal item inspector changed. Recheck its position controls.')
   panel = panel.replace(original, centimetres)
 }
+panel = replaceOnce(panel, "import { AuthoredParams } from './authored-params.js';",
+  "import { AuthoredParams } from './authored-params.js';\nimport { boundedAcPosition } from '../../../../../app/scene.mjs';",
+  'the wall AC inspector import')
+panel = replaceOnce(panel, '        useScene.getState().updateNode(selectedId, updates);', `        if (n.asset.id === 'wall-ac' && (updates.position || updates.scale)) {
+            const wall = useScene.getState().nodes[n.parentId];
+            const position = boundedAcPosition({ ...n, ...updates }, wall, updates.position ?? n.position);
+            if (!position) return;
+            updates = { ...updates, position };
+        }
+        useScene.getState().updateNode(selectedId, updates);`, 'wall AC position edits')
 if (source !== panel) await writeFile(panelPath, panel)
 
-// The embedded viewer also loads its own Draco-compressed scene assets.
-await cp(new URL('../node_modules/three/examples/jsm/libs/draco/gltf/', import.meta.url),
-  new URL('../public/decoders/draco/', import.meta.url), { recursive: true })
+// Preview mounts a separate viewer. The host's confirmed-state scene elements belong there too.
+await patchPascal('editor/src/components/editor/index.tsx',
+  '      <InteractiveSystem />\n      {presentationsReady ? <ViewerPresentations /> : null}\n    </Viewer>',
+  '      <InteractiveSystem />\n      {viewerSceneSlot}\n      {presentationsReady ? <ViewerPresentations /> : null}\n    </Viewer>',
+  'the Preview viewer slot')
+
+// The host drives the louver directly, so the static batch must exclude this item.
+await patchPascal('nodes/dist/shared/node-batch/batchable.js',
+  'excluded: (node) => Boolean(node.asset?.interactive?.effects?.some',
+  "excluded: (node) => node.asset?.id === 'wall-ac' || Boolean(node.asset?.interactive?.effects?.some",
+  'the wall AC batching exclusion')

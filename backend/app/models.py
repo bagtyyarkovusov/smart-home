@@ -1,3 +1,4 @@
+from math import dist
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -18,6 +19,27 @@ from app.device_config import BOUND_TEMPLATES
 GeometryNumber = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 pascal_point = TypeAdapter(tuple[GeometryNumber, GeometryNumber])
 pascal_transform = TypeAdapter(tuple[GeometryNumber, GeometryNumber, GeometryNumber])
+pascal_number = TypeAdapter(GeometryNumber)
+
+
+def check_ac_wall_fit(
+    item: dict[str, JsonValue], wall: dict[str, JsonValue], length: float
+) -> None:
+    # The bundled wall AC's footprint and Pascal's default wall height are in metres.
+    width, height = 0.9, 0.32
+    scale = pascal_transform.validate_python(item.get("scale", [1, 1, 1]))
+    wall_height = pascal_number.validate_python(wall.get("height", 2.5))
+    curve = pascal_number.validate_python(wall.get("curveOffset", 0))
+    x, y, _ = pascal_transform.validate_python(item.get("position"))
+    margin = width * scale[0] / 2
+    epsilon = 1e-6
+    if (
+        abs(curve) > epsilon
+        or min(scale) <= 0
+        or not margin - epsilon <= x <= length - margin + epsilon
+        or not -epsilon <= y <= wall_height - height * scale[1] + epsilon
+    ):
+        raise ValueError("The AC must fit within its straight host wall.")
 
 
 class StrictModel(BaseModel):
@@ -174,6 +196,7 @@ class PascalLayoutDocument(StrictModel):
                         continue
                     if mounted_nodes[child] != key or child in attached_mounted_nodes:
                         raise ValueError("Invalid AC wall attachment.")
+                    check_ac_wall_fit(nodes[child], wall, dist(start, end))
                     attached_mounted_nodes.add(child)
         if attached_mounted_nodes != mounted_nodes.keys():
             raise ValueError("The AC must belong to its saved wall.")

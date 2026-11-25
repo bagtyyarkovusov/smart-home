@@ -106,14 +106,15 @@ server-confirmed power state.
    just inside the desired wall face on the plan. You can also drag the tile
    there or press Enter on the tile and enter X/Z coordinates near the face.
    The editor snaps the AC to the wall and sets its base at 185 cm when the
-   wall is tall enough. The tile stays in the catalog once the AC is linked.
+   wall is tall enough. Inspector position edits stay within the wall. The
+   tile stays in the catalog once the AC is linked.
 2. Select **Wall AC · ac-1** in the device list and expand the inspector if
    needed. Choose **On**, then **Dry**, then **22 °C**, waiting for confirmation
    after each command. In **Split**, compare the two badges, the device list,
    and the inspector. The badges include the corresponding UTC timestamp in
    their tooltip and accessible description. The 3D louver opens on confirmed
-   On and closes on confirmed Off. The reduced-motion preference applies the
-   confirmed pose immediately.
+   On and closes on confirmed Off, including in Pascal Preview. The
+   reduced-motion preference applies the confirmed pose immediately.
 3. Save, restart FastAPI with the same SQLite file, and reload. The AC remains
    on the same wall face, with its pose, device binding, and confirmed state.
 4. To rehearse recovery, restart FastAPI with the same file and
@@ -185,9 +186,9 @@ and uses the [official embedded editor](https://www.npmjs.com/package/@pascal-ap
 with the [Next.js host reference](https://github.com/pascalorg/editor/tree/1580a95098016b725f50daea87b2a8bc372046e9/apps/editor).
 The postinstall script fixes the published editor's workspace-only TypeScript
 configuration and converts the pinned item inspector's position inputs to
-centimetres. Pascal's scene still stores metres. The same script copies the
-pinned Three.js Draco decoder into the local public directory for the viewer's
-built-in compressed assets. Draco is Apache 2.0 licensed. The optional
+centimetres. Pascal's scene still stores metres. It also constrains the AC's
+inspector position, exposes the host's scene slot in Preview, and keeps the
+animated AC out of static mesh batches. The optional
 `@emnapi/wasi-threads` pin keeps npm's clean install aligned with its optional WASM tree.
 
 The bundled Pascal UI icons and cursor are from `apps/editor/public` at the pinned

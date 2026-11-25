@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { projectFrame, updateCommand } from './device-projection.mjs'
+import { projectFrame, projectReports, updateCommand } from './device-projection.mjs'
 
 const { initialState, success, timeout } = JSON.parse(readFileSync(new URL(
   '../../../docs/contracts/week-13/lamp-scenarios.json', import.meta.url,
@@ -53,4 +53,13 @@ test('confirmed values advance independently across devices and capabilities', (
     devices: { 'ac-1': { states: [power, dry], capabilities: {} } },
   })
   assert.deepEqual(reconnected.states, timedOut.states)
+})
+
+test('HTTP confirmation advances capability values without moving the stream cursor', () => {
+  const on = projectReports(initial, [success.event.state])
+  assert.equal(on.states['lamp-7'].power.value, true)
+  assert.equal(on.streamRevision, 0)
+  const newer = { ...success.event.state, value: false, revision: 2 }
+  const off = projectFrame(on, { revision: 2, state: newer })
+  assert.equal(projectReports(off, [success.event.state]), off)
 })

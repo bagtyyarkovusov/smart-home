@@ -90,6 +90,7 @@ def create_app(
     @application.exception_handler(RequestValidationError)
     async def validation_error_handler(request, _error):
         is_command = "/devices/" in request.url.path
+        device_id = request.path_params.get("device_id")
         return JSONResponse(
             status_code=422,
             content={
@@ -98,7 +99,7 @@ def create_app(
                     "message": (
                         (
                             "Expected a valid power command."
-                            if "/devices/lamp-7/" in request.url.path
+                            if device_id == "lamp-7" or device_id not in DEVICES
                             else "Expected a valid device command."
                         )
                         if is_command
@@ -194,6 +195,10 @@ def create_app(
             value=command_request.value,
         )
         try:
+            if device_id not in DEVICES and (
+                intent.capability != "power" or type(intent.value) is not bool
+            ):
+                raise InvalidCommandPlanError("Expected a valid power command.")
             acceptance = strategy.submit(device_id, intent)
         except UnknownDeviceError:
             return JSONResponse(

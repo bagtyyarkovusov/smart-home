@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { projectFrame, updateCommand } from './device-projection.mjs'
+import { projectFrame, projectReports, updateCommand } from './device-projection.mjs'
 
 export const api = process.env.NEXT_PUBLIC_SMART_HOME_API || 'http://127.0.0.1:8160'
 const socketUrl = new URL('/api/ws?devices=all', api)
@@ -29,6 +29,23 @@ export function useDevices() {
     }))
   }
 
+  async function receiveHttpCommand(incoming, pending) {
+    const { deviceId } = pending
+    if (inFlight.current.get(deviceId) !== pending) return
+    if (incoming.status === 'succeeded') {
+      const response = await fetch(`${api}/api/devices/${deviceId}/state`, {
+        cache: 'no-store', signal: AbortSignal.timeout(5000),
+      })
+      if (!response.ok) throw new Error('Confirmed state HTTP ' + response.status)
+      const state = await response.json()
+      if (inFlight.current.get(deviceId) !== pending) return
+      const next = projectReports(projection.current, state.states ?? [state])
+      projection.current = next
+      setLive(next)
+    }
+    receiveCommand(incoming)
+  }
+
   async function recover(pending) {
     if (!pending || inFlight.current.get(pending.deviceId) !== pending) return
     const { deviceId, requestId } = pending
@@ -45,7 +62,7 @@ export function useDevices() {
         cache: 'no-store', signal: AbortSignal.timeout(5000),
       })
       if (!response.ok) throw new Error('Command lookup HTTP ' + response.status)
-      receiveCommand(await response.json())
+      await receiveHttpCommand(await response.json(), pending)
     } catch {
       if (inFlight.current.get(deviceId) === pending) {
         show(deviceId, { error: 'Could not check command status. Try checking again.' })
@@ -125,7 +142,7 @@ export function useDevices() {
       if (!response.ok) throw new Error('Command HTTP ' + response.status)
       const incoming = await response.json()
       pending.accepted = true
-      receiveCommand(incoming)
+      await receiveHttpCommand(incoming, pending)
     } catch {
       if (inFlight.current.get(deviceId) === pending) {
         show(deviceId, { error: 'Could not confirm command acceptance. Check command status to retry.' })

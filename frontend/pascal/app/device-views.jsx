@@ -75,7 +75,7 @@ export function DeviceControls({ item, id, device, climate }) {
 }
 
 function useSelecting() {
-  return useEditor((editor) => editor.mode === 'select' || editor.mode === 'edit')
+  return useEditor((editor) => !editor.isPreviewMode && (editor.mode === 'select' || editor.mode === 'edit'))
 }
 
 export function DevicePlan({ item, point, states, climate }) {
@@ -151,8 +151,7 @@ export function DeviceScene({ item, states, climate, snapshot }) {
     if (!climate || !rendered || !knownPower) return
     const previous = motion.current
     // Pascal clones each GLB. Only this placed item's hinge receives the confirmed pose.
-    const blade = previous.blade?.parent && rendered === anchor
-      ? previous.blade : rendered.getObjectByName('AC_Louver')
+    const blade = rendered.getObjectByName('AC_Louver')
     if (!blade) return
     const target = status.on ? -Math.PI / 2 : 0
     if (previous.blade !== blade || previous.snapshot !== snapshot || motionPreference.current?.matches) {

@@ -62,7 +62,6 @@ export function findBoundItem(nodes, bindings, device) {
 }
 
 export function findWallMount(nodes, levelId, asset, x, z) {
-  const [width, height] = asset.dimensions
   let closest = 0.35
   let mount
   for (const wall of Object.values(nodes)) {
@@ -71,8 +70,7 @@ export function findWallMount(nodes, levelId, asset, x, z) {
     const dx = wall.end[0] - wallX
     const dz = wall.end[1] - wallZ
     const length = Math.hypot(dx, dz)
-    const wallHeight = wall.height ?? DEFAULT_WALL_HEIGHT
-    if (length < width || wallHeight < height) continue
+    if (length === 0) continue
 
     const along = ((x - wallX) * dx + (z - wallZ) * dz) / length
     const across = ((z - wallZ) * dx - (x - wallX) * dz) / length
@@ -80,19 +78,33 @@ export function findWallMount(nodes, levelId, asset, x, z) {
     const face = getWallLocalFaceZ(wall, front ? 'a' : 'b')
     const distance = Math.hypot(across - face, along - Math.max(0, Math.min(length, along)))
     if (distance >= closest) continue
+    const side = front ? 'front' : 'back'
+    const position = boundedAcPosition({ asset, side, scale: [1, 1, 1] }, wall, [along, 1.85])
+    if (!position) continue
     closest = distance
     mount = {
       parentId: wall.id,
-      side: front ? 'front' : 'back',
-      position: [
-        Math.min(length - width / 2, Math.max(width / 2, along)),
-        Math.min(1.85, wallHeight - height),
-        face,
-      ],
+      side,
+      position,
       rotation: [0, front ? 0 : Math.PI, 0],
     }
   }
   return mount
+}
+
+export function boundedAcPosition(item, wall, [x, y]) {
+  if (wall?.type !== 'wall' || isCurvedWall(wall)) return null
+  const [width, height] = item.asset.dimensions
+  const [scaleX, scaleY] = item.scale
+  const length = Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1])
+  const margin = width * scaleX / 2
+  const top = (wall.height ?? DEFAULT_WALL_HEIGHT) - height * scaleY
+  if (length < 2 * margin || top < 0) return null
+  return [
+    Math.min(length - margin, Math.max(margin, x)),
+    Math.min(top, Math.max(0, y)),
+    getWallLocalFaceZ(wall, item.side === 'front' ? 'a' : 'b'),
+  ]
 }
 
 export function mountedPlanPosition(item, wall) {

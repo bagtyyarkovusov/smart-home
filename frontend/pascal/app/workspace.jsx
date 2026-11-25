@@ -2,7 +2,6 @@ import { ItemNode, loadPlugin, useLiveNodeOverrides, useScene } from '@pascal-ap
 import { activateCatalogItem, applySceneGraphToEditor, cancelActiveTool, Editor, getSavedSceneDocument, isTypingTarget, isViewVisible, openEditorView, selectWallDrawVariant, useEditor, useSelection } from '@pascal-app/editor'
 import { builtinPlugin } from '@pascal-app/nodes'
 import { configureViewer, setSlotDefaultOverrides, useViewer } from '@pascal-app/viewer'
-import { useGLTF } from '@react-three/drei'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { confirmedStatus, DeviceControls, DevicePlan, DeviceScene, selectPlacedItem } from './device-views'
 import { filterFurniture, floorLamp, furnitureById, furnitureCategories } from './furniture-catalog.mjs'
@@ -23,8 +22,7 @@ export default function Workspace() {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
-    useGLTF.setDecoderPath('/decoders/draco/')
-    configureViewer({ assetsBaseUrl: window.location.origin, iconsBaseUrl: '/icons', decoders: { dracoPath: '/decoders/draco/' } })
+    configureViewer({ assetsBaseUrl: window.location.origin, iconsBaseUrl: '/icons' })
     // Unpainted demo rooms use solid finishes so they render without texture downloads.
     setSlotDefaultOverrides({ 'library:concrete-drywall': '#efe7da', 'library:wood-woodplank48': '#ae896d' })
     plugin ??= loadPlugin(builtinPlugin)
