@@ -1,5 +1,6 @@
 import json
 from copy import deepcopy
+from math import pi
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -160,6 +161,7 @@ def test_wall_ac_saves_its_mount_and_binding_beside_the_lamp(tmp_path):
                     "parentId": "level_demo",
                     "start": [-2, 1],
                     "end": [2, 1],
+                    "thickness": 0.15,
                     "children": ["item_ac"],
                 },
                 "item_lamp": {
@@ -177,7 +179,7 @@ def test_wall_ac_saves_its_mount_and_binding_beside_the_lamp(tmp_path):
                     "asset": {"id": "wall-ac", "attachTo": "wall-side"},
                     "side": "back",
                     "position": [2, 1.85, -0.075],
-                    "rotation": [0, 3.14159, 0],
+                    "rotation": [0, pi, 0],
                 },
             },
         },
@@ -186,10 +188,17 @@ def test_wall_ac_saves_its_mount_and_binding_beside_the_lamp(tmp_path):
     with TestClient(create_app(database)) as client:
         assert client.put(PASCAL_PATH, json=document).json() == document
 
-        for position in ([3.8, 1.85, -0.075], [2, 2.4, -0.075]):
-            overhang = deepcopy(document)
-            overhang["scene"]["nodes"]["item_ac"]["position"] = position
-            response = client.put(PASCAL_PATH, json=overhang)
+        for field, value in (
+            ("position", [3.8, 1.85, -0.075]),
+            ("position", [2, 2.4, -0.075]),
+            ("position", [2, 1.85, 5.0]),
+            ("rotation", [0.2, pi, 0]),
+            ("rotation", [0, 0, 0]),
+            ("rotation", [0, pi, 0.2]),
+        ):
+            invalid = deepcopy(document)
+            invalid["scene"]["nodes"]["item_ac"][field] = value
+            response = client.put(PASCAL_PATH, json=invalid)
             assert response.status_code == 422
             assert response.json()["error"]["code"] == "invalid_layout"
             assert client.get(PASCAL_PATH).json() == document
@@ -205,6 +214,22 @@ def test_wall_ac_saves_its_mount_and_binding_beside_the_lamp(tmp_path):
         copied_nodes["wall_demo"]["children"].append("item_copy")
         copied["bindings"]["item_copy"] = "ac-1"
         assert client.put(PASCAL_PATH, json=copied).status_code == 422
+
+        for justification, side, depth, yaw in (
+            (None, "front", 0.05, 0),
+            ("a", "back", 0, -pi),
+            ("b", "front", 0, 0),
+        ):
+            remounted = deepcopy(document)
+            nodes = remounted["scene"]["nodes"]
+            del nodes["wall_demo"]["thickness"]
+            if justification is not None:
+                nodes["wall_demo"]["justification"] = justification
+            nodes["item_ac"].update(
+                side=side, position=[2, 1.85, depth], rotation=[0, yaw, 0]
+            )
+            assert client.put(PASCAL_PATH, json=remounted).json() == remounted
+        assert client.put(PASCAL_PATH, json=document).json() == document
 
     with TestClient(create_app(database)) as client:
         assert client.get(PASCAL_PATH).json() == document

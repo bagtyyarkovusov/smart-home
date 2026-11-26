@@ -99,4 +99,11 @@ test('the AC mount uses the clicked face and survives serialization beside the l
   const saved = JSON.parse(JSON.stringify(layoutDocument(scene, { ...bindings, [ac.id]: 'ac-1' })))
   assert.deepEqual(saved.bindings, { item_imported: 'lamp-7', item_ac: 'ac-1' })
   assert.deepEqual(saved.scene.nodes[ac.id], ac)
+
+  // Pascal's plan move can write zero depth. The wall face still governs the save.
+  wall.justification = 'b'
+  ac.position[2] = 0
+  const moved = layoutDocument(scene, { ...bindings, [ac.id]: 'ac-1' })
+  assert.deepEqual(moved.scene.nodes[ac.id].position, [ac.position[0], 1.85, -0.15])
+  assert.equal(scene.nodes[ac.id].position[2], 0)
 })

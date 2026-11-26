@@ -49,7 +49,17 @@ panel = replaceOnce(panel, '        useScene.getState().updateNode(selectedId, u
             updates = { ...updates, position };
         }
         useScene.getState().updateNode(selectedId, updates);`, 'wall AC position edits')
+const depthControl = `_jsx(SliderControl, { label: _jsxs(_Fragment, { children: ["Z", _jsx("sub", { className: "ml-[1px] text-[11px] opacity-70", children: i18n._({ id: 'node.item.panel.pos', message: 'pos' }) })] })`
+const rotationSection = `_jsxs(PanelSection, { title: i18n._({ id: 'node.item.panel.rotation'`
+for (const control of [depthControl, rotationSection]) {
+  panel = replaceOnce(panel, control, `node.asset.id !== 'wall-ac' && ${control}`, 'fixed wall AC controls')
+}
 if (source !== panel) await writeFile(panelPath, panel)
+
+await patchPascal('nodes/dist/item/definition.edit.js',
+  '            return [itemWallRotateHandle(), itemWallMoveHandle()];',
+  `            return node.asset.id === 'wall-ac' ? [itemWallMoveHandle()] : [itemWallRotateHandle(), itemWallMoveHandle()];`,
+  'the wall AC rotation handle')
 
 // Preview mounts a separate viewer. The host's confirmed-state scene elements belong there too.
 await patchPascal('editor/src/components/editor/index.tsx',

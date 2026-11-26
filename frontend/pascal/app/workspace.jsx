@@ -203,22 +203,27 @@ function DemoEditor() {
   }
 
   useEffect(() => {
-    function openCatalog(event) {
+    function handleWorkspaceKeys(event) {
       if (event.key === 'Escape' && wallPlacement) {
         setWallPlacement(null)
         setPlacementStatus('Placement canceled.')
         return
       }
-      if (event.key !== 'f' || event.metaKey || event.ctrlKey || event.altKey ||
-          event.defaultPrevented || isTypingTarget(event.target)) return
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || isTypingTarget(event.target)) return
+      const key = event.key.toLowerCase()
+      if ((key === 'r' || key === 't') && boundAc?.id && useViewer.getState().selection.selectedIds.includes(boundAc.id)) {
+        event.preventDefault()
+        return
+      }
+      if (event.key !== 'f') return
       event.preventDefault()
       cancelDrawing()
       useEditor.getState().setActiveSidebarPanel(sidebarTabs[0].id)
       setPanel('Catalog')
     }
-    window.addEventListener('keydown', openCatalog, true)
-    return () => window.removeEventListener('keydown', openCatalog, true)
-  }, [wallPlacement])
+    window.addEventListener('keydown', handleWorkspaceKeys, true)
+    return () => window.removeEventListener('keydown', handleWorkspaceKeys, true)
+  }, [boundAc?.id, wallPlacement])
 
   useEffect(() => {
     if (boundAssetSrc !== floorLamp.src) return

@@ -126,6 +126,20 @@ export function layoutDocument(scene, bindings) {
     const item = findBoundItem(scene.nodes, bindings, device)
     return item ? [[item.id, device]] : []
   })
+  const acBinding = liveBindings.find(([, device]) => device === acDeviceId)
+  if (acBinding) {
+    const [id] = acBinding
+    const item = scene.nodes[id]
+    const wall = scene.nodes[item.parentId]
+    if (wall?.type === 'wall') {
+      // Pascal derives wall-side depth at render time, including after a plan move.
+      const depth = getWallLocalFaceZ(wall, item.side === 'front' ? 'a' : 'b')
+      if (item.position[2] !== depth) {
+        const [x, y] = item.position
+        savedScene.nodes = { ...scene.nodes, [id]: { ...item, position: [x, y, depth] } }
+      }
+    }
+  }
   return {
     version: 1,
     id: layoutId,

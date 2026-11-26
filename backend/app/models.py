@@ -1,4 +1,4 @@
-from math import dist
+from math import dist, pi, remainder, tau
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -30,7 +30,21 @@ def check_ac_wall_fit(
     scale = pascal_transform.validate_python(item.get("scale", [1, 1, 1]))
     wall_height = pascal_number.validate_python(wall.get("height", 2.5))
     curve = pascal_number.validate_python(wall.get("curveOffset", 0))
-    x, y, _ = pascal_transform.validate_python(item.get("position"))
+    x, y, z = pascal_transform.validate_python(item.get("position"))
+    rotation_x, rotation_y, rotation_z = pascal_transform.validate_python(
+        item.get("rotation")
+    )
+    thickness = pascal_number.validate_python(wall.get("thickness", 0.1))
+    front = item.get("side") == "front"
+    justification = wall.get("justification")
+    # These are Pascal's wall-local face offsets, before building or wall yaw.
+    if justification == "a":
+        face_offset = thickness if front else 0
+    elif justification == "b":
+        face_offset = 0 if front else -thickness
+    else:
+        face_offset = thickness / 2 if front else -thickness / 2
+    expected_yaw = 0 if front else pi
     margin = width * scale[0] / 2
     epsilon = 1e-6
     if (
@@ -40,6 +54,13 @@ def check_ac_wall_fit(
         or not -epsilon <= y <= wall_height - height * scale[1] + epsilon
     ):
         raise ValueError("The AC must fit within its straight host wall.")
+    if (
+        abs(z - face_offset) > epsilon
+        or abs(remainder(rotation_x, tau)) > epsilon
+        or abs(remainder(rotation_y - expected_yaw, tau)) > epsilon
+        or abs(remainder(rotation_z, tau)) > epsilon
+    ):
+        raise ValueError("The AC must sit flush and face outward from its wall.")
 
 
 class StrictModel(BaseModel):

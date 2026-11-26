@@ -106,8 +106,9 @@ server-confirmed power state.
    just inside the desired wall face on the plan. You can also drag the tile
    there or press Enter on the tile and enter X/Z coordinates near the face.
    The editor snaps the AC to the wall and sets its base at 185 cm when the
-   wall is tall enough. Inspector position edits stay within the wall. The
-   tile stays in the catalog once the AC is linked.
+   wall is tall enough. Inspector X/Y edits stay within the wall. Move the AC
+   to another face to change its depth or orientation. The tile stays in the
+   catalog once the AC is linked.
 2. Select **Wall AC · ac-1** in the device list and expand the inspector if
    needed. Choose **On**, then **Dry**, then **22 °C**, waiting for confirmation
    after each command. In **Split**, compare the two badges, the device list,
