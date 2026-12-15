@@ -1,7 +1,8 @@
 import './workspace.css'
+import './haven.css'
 
-export const metadata = { title: 'Smart Home | Week 13 demo' }
+export const metadata = { title: '栖居 | 智慧家居' }
 
 export default function Layout({ children }) {
-  return <html lang="en"><body>{children}</body></html>
+  return <html lang="zh-CN"><body>{children}</body></html>
 }
