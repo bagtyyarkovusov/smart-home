@@ -2,6 +2,19 @@
 
 Pascal is the supported editor for the [room-and-lamp demo](https://github.com/bagtyyarkovusov/smart-home/issues/11). The demo uses one room, one wall and the simulated floor lamp `lamp-7`. The team still needs instructor approval for the editor change before presenting it. [ADR 0001](../../docs/adr/0001-pascal-week-13-demo.md) records the decision and Home3D fallback.
 
+## Haven dashboard
+
+With both servers running, open [Haven](http://127.0.0.1:3160/dashboard) for the
+bilingual six-room showcase. Switch between 2D and 3D, select a room or device,
+and use the lighting slider or system time to demonstrate daylight. The editor
+is available from **Edit floor plan**.
+
+The linked floor lamp and layout saves use FastAPI. Additional devices and
+custom scenes use browser-local simulation and storage. Each curtain or blind
+in the furnished sample is assigned to a window. The original sample
+furniture assets retain their existing provenance. The `demo-*.glb` assets
+are generated locally with `node scripts/make-dashboard-models.mjs`.
+
 ## Start from a clean checkout
 
 Verified on macOS arm64 with Node 24.13.0, npm 11.6.2, Python 3.12.13, uv
@@ -29,8 +42,8 @@ command feedback. Build and start Pascal in terminal two from the repository roo
 
 ```sh
 cd frontend/pascal
-npm ci
-NEXT_TELEMETRY_DISABLED=1 npm run build
+npm ci --legacy-peer-deps
+NEXT_TELEMETRY_DISABLED=1 npm run build -- --webpack
 NEXT_TELEMETRY_DISABLED=1 npm start
 ```
 
