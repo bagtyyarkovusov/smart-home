@@ -86,7 +86,7 @@ export default function Dashboard() {
   const [hour, setHour] = useState(14)
   const [liveTime, setLiveTime] = useState(false)
   const [fullWalls, setFullWalls] = useState(false)
-  const [showLabels, setShowLabels] = useState(true)
+  const [showLabels, setShowLabels] = useState(false)
   const [motion, setMotion] = useState(true)
   const [local, setLocal] = useState(() => {
     try { return JSON.parse(localStorage.getItem(storageKey)) || { settings: {}, log: [] } }
@@ -318,7 +318,11 @@ export default function Dashboard() {
           <div className={`dash-map dash-map-${mode}`}><div style={mode === '2D' ? { width: `${zoom}%` } : undefined}>
             <Plan plan={plan} mode={mode} room={room} selectRoom={(id) => { setRoom(id); setSelectedDevice(null) }} lampOn={lamp.state?.value} bindings={displayDocument.bindings} controls={sceneControls} {...{ hour, fullWalls, motion, language, t, showLabels }} />
           </div></div>
-          <footer>{t(mode === '3D' ? '拖动旋转，滚动缩放。点击房间内的设备标签即可定位控制项。' : '点击房间筛选设备，点击设备标记定位控制项。')}</footer>
+          <footer>{mode === '2D'
+            ? t('点击房间筛选设备，点击设备标记定位控制项。')
+            : showLabels
+              ? t('拖动旋转，滚动缩放。点击房间内的设备标签即可定位控制项。')
+              : say('拖动旋转，滚动缩放。', 'Drag to rotate, scroll to zoom.')}</footer>
         </section>
         <section className="dash-panel dash-list"><header><h2>{t('房间设备')}</h2><select aria-label={t('按房间筛选')} value={room} onChange={(e) => { setRoom(e.target.value); setSelectedDevice(null) }}>
           <option value="">{t('全屋')}</option>{plan.rooms.map((r) => <option key={r.id} value={r.id}>{describe(r)}</option>)}
