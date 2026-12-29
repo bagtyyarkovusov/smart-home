@@ -1,6 +1,6 @@
 import { DoorNode, ItemNode, WallNode, WindowNode } from '@pascal-app/core'
 import { layoutDocument, startingScene, deviceId, acDeviceId, findWallMount } from '../scene.mjs'
-import catalog from '../furniture-catalog.json' with { type: 'json' }
+import { furnitureById } from '../furniture-catalog.mjs'
 
 export const rooms = [
   { id: 'living', name: '客厅', english: 'Living room', x: 0, z: 0, w: 5, d: 4, color: '#e8c99f' },
@@ -55,31 +55,11 @@ export function lightAt(hour) {
   return { sun, warm, angle }
 }
 
-export const demoAssets = [
-    ['demo-bed', '双人床', [1.68, 1.06, 2.18]],
-    ['demo-kitchen', '厨房橱柜', [2.46, 1.16, .66]],
-    ['demo-media-console', '电视柜', [1.7, .47, .46]],
-    ['demo-sofa', '三人布艺沙发', [2.46, .90, .94]],
-    ['demo-desk', '书桌', [1.54, 1.03, .68]],
-    ['demo-bookcase', '书柜', [1.205, 1.82, .34]],
-    ['demo-dining-table', '餐桌', [1.25, .79, .77]],
-    ['demo-chair', '靠背椅', [.49, .89, .50]],
-    ['demo-sideboard', '储物边柜', [1.28, .91, .38]],
-    ['demo-print', '装饰画', [.82, .58, .045]],
-    ['demo-poster', '书房海报', [.49, .64, .04]],
-    ['demo-basin', '浴室洗手台', [.88, 1.55, .51]],
-    ['demo-toilet', '坐便器', [.46, .77, .68]],
-    ['demo-shower', '淋浴区', [.92, 1.8, .94]],
-    ['demo-single-bed', '单人床', [1.03, .87, 1.98]],
-  ].map(([id, name, dimensions]) => ({
-    id, name, dimensions, category: 'furniture', thumbnail: '', src: `/models/${id}.glb`,
-  }))
-
 export function sampleLayout() {
   const segments = [
     [[0, 0], [5, 0], [['window', 2.45, 2.2]]],
     [[5, 0], [8, 0], [['window', 1.45, 1.42]]],
-    [[0, 0], [0, 4], [['door', 2.6, .95, 'outward']]],
+    [[0, 0], [0, 4], [['door', 3.34, .92]]],
     [[0, 4], [0, 7], [['window', 1.62, 1.45]]],
     [[8, 0], [8, 1.6], []],
     [[8, 1.6], [10.6, 1.6], [['window', 1.77, .74]]],
@@ -116,25 +96,25 @@ export function sampleLayout() {
     }), ...children]
   })
   const furniture = [
-    ['rug', 2.48, 1.62, Math.PI / 2], ['demo-sofa', 1.07, 1.53, Math.PI / 2],
+    ['rug', 2.48, 1.62, Math.PI / 2], ['demo-sofa', 1.12, 1.48, Math.PI / 2],
     ['coffee-table', 2.32, 1.53, Math.PI / 2],
-    ['floor-lamp', .49, .43], ['potted-plant', 4.45, 3.47],
+    ['floor-lamp', .36, .44], ['demo-foliage', 4.49, 3.48],
     ['demo-dining-table', 6.71, 2.06],
-    ['demo-chair', 6.71, 1.43], ['demo-chair', 6.71, 2.70, Math.PI],
-    ['demo-desk', 1.15, 4.49], ['demo-chair', 1.16, 5.19, Math.PI],
+    ['demo-chair', 6.71, 1.39], ['demo-chair', 6.71, 2.74, Math.PI],
+    ['demo-desk', 1.0, 4.47], ['demo-chair', 1.02, 5.19, Math.PI],
     ['demo-bookcase', 2.69, 6.23, -Math.PI / 2],
     ['rug', 5.84, 7.08], ['demo-bed', 5.85, 6.56],
-    ['demo-kitchen', 6.5, .36], ['demo-media-console', 4.72, 1.49, -Math.PI / 2],
-    ['potted-plant', 7.48, 7.76], ['stool', 7.16, 5.62],
-    ['demo-sideboard', 1.15, 3.77], ['ceramic-vase', 1.47, 3.73, 0, .91],
-    ['demo-print', .082, 1.23, Math.PI / 2, 1.04],
-    ['demo-poster', .082, 4.75, Math.PI / 2, 1.01],
-    ['demo-print', 5.85, 5.285, 0, 1.12], ['demo-sideboard', 7.73, 6.19, -Math.PI / 2],
-    ['demo-single-bed', 10.43, 6.43], ['stool', 9.60, 5.61], ['demo-sideboard', 9.21, 7.75, Math.PI],
-    ['demo-basin', 10.32, 3.19, -Math.PI / 2], ['demo-toilet', 9.10, 1.98],
-    ['demo-shower', 10.03, 2.16], ['ceramic-vase', 9.23, 7.77, 0, .91],
+    ['demo-kitchen', 6.5, .41], ['demo-media-console', 4.68, 1.49, -Math.PI / 2],
+    ['demo-foliage', 7.48, 7.62], ['stool', 7.16, 5.62],
+    ['demo-sideboard', 6.47, 4.29], ['ceramic-vase', 6.76, 4.32, 0, .91],
+    ['demo-print', .094, 1.23, Math.PI / 2, 1.04],
+    ['demo-poster', .094, 4.44, Math.PI / 2, 1.01],
+    ['demo-print', 5.85, 5.295, 0, 1.12], ['demo-sideboard', 7.73, 6.19, -Math.PI / 2],
+    ['demo-single-bed', 10.43, 6.43], ['stool', 9.60, 5.61], ['demo-sideboard', 9.21, 7.71, Math.PI],
+    ['demo-basin', 10.26, 3.19, -Math.PI / 2], ['demo-toilet', 9.10, 2.04],
+    ['demo-shower', 10.064, 2.16], ['ceramic-vase', 9.23, 7.77, 0, .91],
   ].map(([assetId, x, z, rotation = 0, y = 0], index) => {
-    const asset = [...catalog, ...demoAssets].find((entry) => entry.id === assetId)
+    const asset = furnitureById(assetId)
     return ItemNode.parse({
       id: assetId === 'floor-lamp' ? 'item_dashboard_lamp' : `item_dashboard_${index}`,
       parentId: 'level_demo', name: asset.name, asset, position: [x, y, z], rotation: [0, rotation, 0],
@@ -143,7 +123,7 @@ export function sampleLayout() {
   const scene = startingScene([...walls.filter((node) => node.type === 'wall'), ...furniture])
   for (const node of walls) scene.nodes[node.id] = node
   scene.nodes.level_demo.metadata.havenVersion = 2
-  const asset = catalog.find(entry => entry.id === 'wall-ac')
+  const asset = furnitureById('wall-ac')
   const mount = findWallMount(scene.nodes, 'level_demo', asset, 2.9, 4.96)
   const ac = ItemNode.parse({id:'item_dashboard_ac', asset, name:asset.name, ...mount})
   scene.nodes[ac.id] = ac
@@ -225,4 +205,26 @@ export function wallRuns(wall, openings = []) {
   }
   if (length > cursor) runs.push({ from: cursor, to: length })
   return { length, angle: Math.atan2(dz, dx), runs }
+}
+
+// Cut long shared walls at the room boundary. Keep original wall coordinates
+// when resolving openings, including windows on a reversed wall.
+export function roomWallRuns(wall, openings, room) {
+  const { angle, runs } = wallRuns(wall, openings)
+  if (!room) return { angle, runs }
+  const [x,z] = wall.start
+  const dx = Math.cos(angle), dz = Math.sin(angle)
+  let low = 0, high = Infinity
+  for (const [origin, direction, start, size] of [[x,dx,room.x,room.w],[z,dz,room.z,room.d]]) {
+    if (Math.abs(direction) < .00001) {
+      if (origin < start-.001 || origin > start+size+.001) return { angle, runs: [] }
+    } else {
+      const a = (start-origin)/direction, b = (start+size-origin)/direction
+      low = Math.max(low, Math.min(a,b))
+      high = Math.min(high, Math.max(a,b))
+    }
+  }
+  return { angle, runs: runs.map(run => ({
+    ...run, from: Math.max(low,run.from), to: Math.min(high,run.to),
+  })).filter(run => run.to - run.from > .001) }
 }

@@ -1,0 +1,37 @@
+.estate-access { position:fixed;inset:0;z-index:10000;overflow:auto;display:grid;min-height:100dvh;grid-template-columns:minmax(0,1.55fr) minmax(400px,1fr);color:var(--haven-ink);background:white }
+.estate-access button {cursor:pointer}
+.access-art {background:#e8ebf5;display:flex;position:relative;flex-direction:column;justify-content:center;overflow:hidden}
+.access-art .haven-brand {position:absolute;left:6%;top:32px}
+.access-art .haven-brand-mark {background:var(--haven-night);padding:5px;border-radius:12px;width:44px;height:44px}
+.access-art .haven-brand > span,.access-art .haven-brand small {color:var(--haven-night)}
+.access-art > div {padding:110px 6% 0;z-index:1}
+.access-art h1 {font-size:clamp(38px,4.2vw,80px);font-weight:700;letter-spacing:-.05em;line-height:1.1}
+.access-art p {margin:12px 0;color:#4b5875;font-size:17px}
+.access-art>img {width:100%;margin:1% 0 3%;max-height:64vh;object-fit:contain}
+.access-side {position:relative;display:grid;place-items:center;padding:84px 32px 46px}
+.access-side .haven-languages {position:absolute;right:30px;top:28px;border-color:#d0d6e7}
+.access-side .haven-languages button {color:var(--haven-ink)}
+.access-side form {width:min(100%,365px);display:grid;gap:20px}
+.access-side h2 {font-size:30px;font-weight:750;letter-spacing:-.04em}
+.access-side label {display:grid;gap:7px;font-size:14px;font-weight:650}
+.access-side input {border:1px solid #bec8dc;padding:12px 14px;width:100%;border-radius:10px;font-size:16px;font-weight:500}
+.login-password {position:relative}
+.login-password input {padding-right:50px}
+.login-password button {position:absolute;right:0;top:0;height:100%;padding:0 14px;color:#4f607c}
+.access-side form>button {background:var(--haven-accent);color:white;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:10px;padding:13px;font-weight:650}
+.access-side fieldset {display:grid;gap:8px;margin-top:8px}
+.access-side legend {font-size:13px;color:#55617c;padding-bottom:9px}
+.access-side fieldset button {display:flex;gap:9px;align-items:center;background:#f6f8fd;padding:13px;border:1px solid #e3e6f2;border-radius:10px;font-weight:600}
+.access-side fieldset button[aria-pressed=true] {border-color:#5559cf;color:#353aac}
+.access-side code {font-size:12px;margin-left:auto;font-weight:500}
+.access-side [role=alert]{color:#a43924}
+@media(max-width:760px){
+  .estate-access {grid-template-columns:1fr;align-content:start}
+  .access-art {height:200px}
+  .access-art .haven-brand {top:20px;left:20px;z-index:1}
+  .access-art > div {display:none}
+  .access-art >img {height:180px;margin:40px 0 0 6%}
+  .access-side {padding:28px 22px}
+  .access-side form {gap:14px}
+  .access-side .haven-languages {top:-178px;right:16px}
+}

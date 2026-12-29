@@ -1,7 +1,7 @@
 .haven-auto {
-  --ha-line: #d4e0de;
-  --ha-muted: #496360;
-  --ha-accent: #086d64;
+  --ha-line: #d0d7e7;
+  --ha-muted: #535f7a;
+  --ha-accent: #4748c4;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   margin-block: 14px;
@@ -20,7 +20,7 @@
   min-width: 0;
   font-size: 14px;
   line-height: 1.4;
-  border: 1px solid #bbceca;
+  border: 1px solid #aab6d0;
   color: var(--haven-ink);
   border-radius: 8px;
   background-color: white;
@@ -34,10 +34,10 @@
 .haven-auto summary { list-style: disclosure-closed; }
 .haven-auto details[open] summary { list-style: disclosure-open; }
 .haven-auto :is(button, select, input, summary):focus-visible { outline: 2px solid #2457b8; outline-offset: 3px; }
-.haven-auto button:hover:enabled { border-color: var(--ha-accent); background: #edf7f2; }
-.haven-auto button:is([aria-pressed=true], [aria-checked=true]) { color: #095c4e; background: #d8f1e7; border-color: #80bda6; }
+.haven-auto button:hover:enabled { border-color: var(--ha-accent); background: #f3f5fa; }
+.haven-auto button:is([aria-pressed=true], [aria-checked=true]) { color: #383ba5; background: #e3e7ff; border-color: #abb7f4; }
 .haven-auto button.ha-primary { color: #fff; background: var(--ha-accent); border-color: var(--ha-accent); padding-inline: 18px; }
-.haven-auto button.ha-primary:hover:enabled { background: #064e45; }
+.haven-auto button.ha-primary:hover:enabled { background: #383ba5; }
 .ha-dialog {
   margin: auto;
   width: min(760px, 94vw);
@@ -49,7 +49,7 @@
   background: #fff;
   overflow-y: auto;
 }
-.ha-dialog::backdrop { background: #142c3380; }
+.ha-dialog::backdrop { background: #17213b80; }
 .ha-dialog footer { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--ha-line); }
 .ha-dialog .ha-check { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; }
 .ha-check input { accent-color: var(--ha-accent); width: 16px; height: 16px; }
@@ -73,7 +73,7 @@
 .ha-panel + .ha-panel { margin-top: 16px; }
 .ha-grid > .ha-panel { margin-top: 0; }
 .ha-panel > h2:first-child, .ha-panel > header { margin-bottom: 14px; }
-.ha-preset, .ha-line { border-top: 1px solid #e2ebe9; padding-block: 13px; }
+.ha-preset, .ha-line { border-top: 1px solid #e2e6f1; padding-block: 13px; }
 .ha-preset:last-child, .ha-line:last-child { padding-bottom: 2px; }
 .ha-preset ol { list-style: decimal; padding-inline-start: 21px; line-height: 1.8; margin-top: 7px; }
 .ha-preset summary { font-size: 14px; }
@@ -85,13 +85,13 @@
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-  color: #046553;
+  color: #383ba5;
 }
 .ha-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .ha-status:is([data-status="timed_out"], [data-status="rejected"], [data-status="failed"], [data-status="offline"]) { color: #a43724; }
 .ha-status:is([data-status="partial"], [data-status="waiting"], [data-status="pending"], [data-status="skipped"]) { color: #8e5100; }
-.ha-strip { background: #eff7f4; border-radius: 10px; margin-block: 14px; padding: 13px 16px; }
-.ha-strip p { margin: 4px 0 0; white-space: pre-wrap; color: #30524c; }
+.ha-strip { background: #f9faff; border-radius: 10px; margin-block: 14px; padding: 13px 16px; }
+.ha-strip p { margin: 4px 0 0; white-space: pre-wrap; color: #373f69; }
 .ha-strip progress { display: block; height: 8px; width: 100%; margin-top: 10px; accent-color: var(--ha-accent); }
 .haven-auto .ha-climate button.ha-room {
   display: grid;
@@ -126,7 +126,7 @@
   align-items: baseline;
   gap: 14px;
   padding-block: 13px;
-  border-top: 1px solid #e2ebe9;
+  border-top: 1px solid #e2e6f1;
   color: var(--ha-muted);
 }
 .ha-events h3 { font-size: 15px; color: var(--haven-ink); margin-bottom: 3px; }
@@ -155,3 +155,18 @@
   .ha-climate .ha-fields { margin-top: 7px; }
   .ha-climate .ha-panel > :is(.ha-tools, header) { margin-bottom: 8px; }
 }
+
+.ha-preset .ha-info { min-width: 0; flex: 1 1 190px; }
+.ha-preset h3 small { margin-inline-start: 5px; font-weight: 500; }
+.ha-preset .ha-tools { gap: 6px; }
+.ha-preset .ha-schedule { flex-basis: 100%; margin: 4px 0; }
+.ha-schedule .ha-tools { margin-top: 10px; }
+.ha-restore ol { margin: 8px 0 12px; padding-inline-start: 18px; list-style: decimal; }
+.haven-auto.ha-compact { margin: 4px 0 10px; overflow-wrap: anywhere; }
+.haven-auto.ha-compact .ha-pick { width: 100%; font-weight: 600; }
+.ha-compact .ha-preset { padding-top: 5px; border: 0; }
+.ha-compact .ha-preset summary { font-size: 12px; }
+.ha-compact .ha-preset ol { font-size: 13px; }
+.ha-compact .ha-preset .ha-info:has(details[open]) { flex-basis: 100%; }
+.ha-compact .ha-preset small { flex-basis: 100%; }
+.haven-auto .ha-preset button { padding-inline: 9px; }

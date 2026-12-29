@@ -1,9 +1,13 @@
+export function visiblePreset(scene, admin) {
+  return admin || !scene.actions.some(action=>action.capability==='occupied')
+}
+
 // Use the server's typed capabilities but only offer devices installed in this plan.
-export function roomActions(catalog, devices, room) {
+export function roomActions(catalog, devices, room, admin = true) {
   return devices.flatMap(({ id }) => {
     const entry = catalog[id]
     if (!entry || (room && entry.room !== room)) return []
-    return Object.entries(entry.capabilities).map(([capability, spec]) => ({
+    return Object.entries(entry.capabilities).filter(([key]) => admin || key !== 'occupied').map(([capability, spec]) => ({
       deviceId: id, capability, delay: 0,
       value: spec.valueType === 'boolean' ? true : spec.choices?.[0] ?? spec.minimum ?? 0,
     }))

@@ -4,16 +4,16 @@ import { test } from 'node:test'
 import { ItemNode } from '@pascal-app/core'
 import { Box3, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { filterFurniture, furnitureTemplates } from './furniture-catalog.mjs'
+import { filterFurniture, furnitureAssets, furnitureTemplates } from './furniture-catalog.mjs'
 import { proceduralFloorLamp } from './scene.mjs'
 
 test('the furnished room templates use self-contained, floor-centered models at plan scale', async () => {
-  const ids = new Set(furnitureTemplates.map(({ id }) => id))
-  assert.equal(ids.size, furnitureTemplates.length)
+  const ids = new Set(furnitureAssets.map(({ id }) => id))
+  assert.equal(ids.size, furnitureAssets.length)
   for (const id of ['floor-lamp', 'wall-ac', 'lounge-chair', 'coffee-table', 'rug', 'potted-plant', 'stool', 'bench']) {
     assert(ids.has(id), id)
   }
-  for (const asset of furnitureTemplates) {
+  for (const asset of furnitureAssets) {
     assert.match(asset.id, /^[a-z][a-z0-9-]*$/)
     assert(asset.name.trim(), asset.id)
     assert(asset.category.trim(), asset.id)
@@ -30,7 +30,7 @@ test('the furnished room templates use self-contained, floor-centered models at 
     name: 'Measure geometry without decoding images',
     loadTexture: () => Promise.resolve(null),
   }))
-  for (const { id, src, dimensions, scale } of [...furnitureTemplates, proceduralFloorLamp]) {
+  for (const { id, src, dimensions, scale } of [...furnitureAssets, proceduralFloorLamp]) {
     assert.match(src, /^\/models\/[a-z0-9-]+\.glb$/)
     const bytes = await readFile(new URL(`../public${src}`, import.meta.url))
     const json = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
@@ -71,4 +71,17 @@ test('the catalog keeps translated matches available under the same category', (
   assert.deepEqual(filterFurniture(' 落地灯 ', 'Lighting').map(({ id }) => id), ['floor-lamp'])
   assert.deepEqual(filterFurniture('温控').map(({ id }) => id), ['wall-ac'])
   assert.deepEqual(filterFurniture('空调', 'Lighting'), [])
+})
+
+test('the same new furniture can be found by its Chinese and English names', () => {
+  for (const query of ['沙发', 'SOFA']) {
+    assert.deepEqual(filterFurniture(query).map(item => item.id), ['demo-sofa'])
+  }
+})
+
+test('wall artwork can load from a sample but cannot be placed on the floor', () => {
+  for (const id of ['demo-print', 'demo-poster']) {
+    assert.ok(furnitureAssets.some(asset => asset.id === id))
+    assert.ok(!furnitureTemplates.some(asset => asset.id === id))
+  }
 })

@@ -59,3 +59,76 @@ def test_sample_cannot_replace_saved_work_and_stale_save_is_rejected(tmp_path):
         for headers in (sample, edit):
             assert client.put(URL, json=body, headers=headers).status_code == 412
         assert client.get(URL).json()["scene"]["nodes"]["level"]["name"] == "Mine"
+
+
+def test_roles_and_revocation(tmp_path, monkeypatch):
+    monkeypatch.setenv("SMART_HOME_DEMO", "1")
+    path = tmp_path / "roles.db"
+    with TestClient(create_app(path)) as client:
+        login = "/api/session"
+        assert client.get(login).json()["required"]
+        assert client.get("/api/users").status_code == 401
+        assert (
+            client.post(
+                login, json={"password": "HavenHome@26", "username": "resident"}
+            ).json()["role"]
+            == "resident"
+        )
+        assert client.put(URL, json={}).status_code == 403
+        assert client.get("/api/users").status_code == 403
+        assert client.post("/api/users", json={}).status_code == 403
+        assert client.get("/api/home").is_success
+        assert (
+            client.post(
+                login, json={"username": "admin", "password": "HavenAdmin@26"}
+            ).json()["role"]
+            == "admin"
+        )
+        member = {"username": "lin", "password": "night-lamp-42"}
+        assert client.post("/api/users", json=member).is_success
+        assert client.post("/api/users", json=member).status_code == 409
+        assert "password" not in client.get("/api/users").text
+        assert (
+            client.put("/api/users/admin", json={"enabled": False}).status_code == 403
+        )
+    with TestClient(create_app(path)) as client:
+        assert client.post(login, json=member).is_success
+        cookie = client.cookies.get("haven")
+        client.cookies.clear()
+        assert client.post(login, json={"password": "HavenAdmin@26"}).is_success
+        assert client.put("/api/users/lin", json={"enabled": False}).is_success
+        client.cookies.clear()
+        client.cookies.set("haven", cookie)
+        assert client.get("/api/home").status_code == 401
+        assert client.post(login, json=member).status_code == 401
+
+
+def test_demo_passwords_do_not_work_in_household_mode(tmp_path, monkeypatch):
+    monkeypatch.setenv("SMART_HOME_PASSWORD", "household-only")
+    with TestClient(create_app(tmp_path / "secure.db")) as client:
+        assert not client.get("/api/session").json()["demo"]
+        for name, password in [
+            ("admin", "HavenAdmin@26"),
+            ("resident", "HavenHome@26"),
+        ]:
+            assert (
+                client.post(
+                    "/api/session", json={"username": name, "password": password}
+                ).status_code
+                == 401
+            )
+
+
+def test_resident_cannot_simulate_or_read_the_system_log(tmp_path, monkeypatch):
+    monkeypatch.setenv("SMART_HOME_DEMO", "1")
+    with TestClient(create_app(tmp_path / "guards.db")) as client:
+        login = {"username": "resident", "password": "HavenHome@26"}
+        assert client.post("/api/session", json=login).is_success
+        assert client.get("/api/home").json()["activity"] == []
+        assert client.get("/api/devices/lamp-7/history").status_code == 403
+        assert client.post("/api/ai/logs/summary", json={}).status_code == 403
+        assert client.post("/api/climate/bath/shower").status_code == 403
+        assert (
+            client.put("/api/climate/bath", json={"offline": True}).status_code == 403
+        )
+        assert client.put("/api/climate/bath", json={"humidityTarget": 53}).is_success

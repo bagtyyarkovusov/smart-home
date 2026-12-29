@@ -9,7 +9,8 @@ const categories = {
 }
 
 const demoEnglish = {
-  'demo-bed': 'Double bed', 'demo-kitchen': 'Kitchen counter', 'demo-media-console': 'TV console',
+  'demo-laundry':'Washer and dryer', 'demo-wardrobe':'Wardrobe',
+  'demo-foliage': 'Potted vine', 'demo-bed': 'Double bed', 'demo-kitchen': 'Kitchen counter', 'demo-media-console': 'TV console',
   'demo-sofa': 'Three-seat sofa', 'demo-desk': 'Desk', 'demo-bookcase': 'Bookcase',
   'demo-dining-table': 'Dining table', 'demo-chair': 'Chair', 'demo-sideboard': 'Sideboard',
   'demo-print': 'Framed art', 'demo-poster': 'Poster', 'demo-basin': 'Vanity',
@@ -19,4 +20,4 @@ const demoEnglish = {
 export const furnitureName = (asset, language = 'zh') => language === 'en'
   ? demoEnglish[asset.id] ?? asset.name
   : names[asset.id] ?? asset.name
-export const furnitureCategory = (category, language = 'zh') => language === 'en' ? category : categories[category] ?? category
+export const furnitureCategory = (category, language = 'zh') => language === 'en' ? (category === 'furniture' ? 'Furniture' : category) : categories[category] ?? category

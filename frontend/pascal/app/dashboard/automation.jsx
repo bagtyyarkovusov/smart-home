@@ -1,28 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
-  Bath, BedDouble, BedSingle, BookOpen, Bot, CookingPot, House, Pencil, Play, Sofa,
+  Bath, BedDouble, BedSingle, BookOpen, Bot, CookingPot, House, Sofa,
 } from 'lucide-react'
 import { request } from '../client.mjs'
-import { localizedName } from '../language.mjs'
-import { rooms } from './model.mjs'
+import { copy, livingSpaces, rounded, unit } from './automation-copy.mjs'
+import { PresetList, RestoreSettings } from './presets.jsx'
 import { filterEvents, historySeries, roomActions } from './automation.mjs'
 import './automation.css'
-
-const labels = {
-  power: ['电源', 'Power'], mode: ['模式', 'Mode'], brightness: ['亮度', 'Brightness'],
-  targetTemperature: ['目标温度', 'Set point'], speed: ['风速', 'Speed'], opening: ['开度', 'Opening'],
-  occupied: ['人体感应', 'Presence'], cool: ['制冷', 'Cool'], dry: ['除湿', 'Dry'], fan: ['送风', 'Fan'],
-  temperature: ['温度', 'Temperature'], humidity: ['湿度', 'Humidity'],
-  spring: ['春季', 'Spring'], summer: ['夏季', 'Summer'], autumn: ['秋季', 'Autumn'], winter: ['冬季', 'Winter'],
-  command: ['设备指令', 'Command'], scene: ['场景', 'Scene'], climate: ['温湿度', 'Climate'],
-  pending: ['执行中', 'Running'], succeeded: ['已完成', 'Completed'], waiting: ['等待中', 'Waiting'],
-  skipped: ['已跳过', 'Skipped'], failed: ['失败', 'Failed'], partial: ['部分完成', 'Partially applied'],
-  timed_out: ['超时', 'Timed out'], rejected: ['已拒绝', 'Rejected'], updated: ['已更新', 'Updated'],
-  offline: ['离线', 'Offline'], automatic: ['自动', 'Automatic'], override: ['手动接管', 'Override'],
-}
-const livingSpaces = rooms.filter(({ id }) => id !== 'hall')
-const unit = (key) => ({ temperature: ' °C', targetTemperature: ' °C', humidity: '%', opening: '%', brightness: '%' })[key] || ''
-const rounded = (n) => Math.round(n * 10) / 10
 
 const roomSymbols = { living: Sofa, bedroom: BedDouble, study: BookOpen, kitchen: CookingPot, guest: BedSingle, bath: Bath }
 
@@ -31,27 +15,7 @@ function RoomIcon({ room }) {
   return <Icon size={17} aria-hidden="true" />
 }
 
-function copy(language, devices) {
-  const en = language === 'en'
-  const t = (zh, english) => en ? english : zh
-  const label = (key) => labels[key] ? t(...labels[key]) : key
-  const name = (item) => localizedName(item, language)
-  const roomName = (key) => key ? name(rooms.find((r) => r.id === key) ?? { name: key }) : t('全屋', 'Whole home')
-  const deviceName = (key) => devices.find((d) => d.id === key)?.name || key
-  function value(key, raw) {
-    if (key === 'occupied') return raw ? t('有人', 'Occupied') : t('无人', 'Vacant')
-    if (typeof raw === 'boolean') return raw ? t('开启', 'On') : t('关闭', 'Off')
-    if (typeof raw === 'number') return rounded(raw) + unit(key)
-    return label(raw)
-  }
-  const time = (date, full = false) => new Date(date).toLocaleString(en ? 'en-GB' : 'zh-CN', {
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-    ...(full && { month: 'short', day: 'numeric' }),
-  })
-  return { t, en, label, name, value, time, deviceName, roomName }
-}
-
-function SceneEditor({ initial, home, devices, refresh, close, text }) {
+function SceneEditor({ initial, admin, home, devices, refresh, close, text }) {
   const { t, label, deviceName, roomName, value } = text
   const dialog = useRef(null)
   const [draft, setDraft] = useState(initial)
@@ -62,7 +26,7 @@ function SceneEditor({ initial, home, devices, refresh, close, text }) {
     element.showModal()
     return () => element.close()
   }, [])
-  const options = roomActions(home.devices, devices, draft.room)
+  const options = roomActions(home.devices, devices, draft.room, admin)
   const { condition, actions } = draft
   const update = (fields) => setDraft({ ...draft, ...fields })
   const amend = (fields) => update({ condition: { ...condition, ...fields } })
@@ -77,7 +41,8 @@ function SceneEditor({ initial, home, devices, refresh, close, text }) {
     const english = draft.english.trim() || name
     try {
       if (!name) throw new Error(t('请输入名称。', 'Enter a scene name.'))
-      await request('/api/scenes/' + draft.id, { method: 'PUT', body: { ...draft, name, english } })
+      const shared = home.scenes.some(s => s.id === draft.id) && !home.personal.includes(draft.id)
+      await request('/api/scenes/' + draft.id + (shared ? '' : '/personal'), { method: 'PUT', body: { ...draft, name, english } })
       await refresh()
       close()
     } catch (err) {
@@ -150,23 +115,15 @@ function Status({ status, text }) {
 }
 
 function Scenes(props) {
-  const { home, devices, room, text, runScene, run } = props
+  const { home, devices, room, text, run, admin } = props
   const { t, label, deviceName, name, value, roomName, time } = text
   const [scope, setScope] = useState(livingSpaces.some(({ id }) => id === room) ? room : 'living')
   const [editing, edit] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
   const latest = home.runs[0]
   const last = !latest || (run && Date.parse(run.time) > Date.parse(latest.time)) ? run : latest
-  const options = roomActions(home.devices, devices, scope)
-  const installed = (action) => devices.some(({ id }) => id === action.deviceId)
+  const options = roomActions(home.devices, devices, scope, admin)
   const describe = (a) => [deviceName(a.deviceId), label(a.capability), value(a.capability, a.value),
     a.delay ? '+' + a.delay + 's' : null].filter(Boolean).join(' · ')
-  async function start(scene) {
-    setBusy(true)
-    setError('')
-    try { await runScene(scene) } catch (err) { setError(err.message) } finally { setBusy(false) }
-  }
   return <>
     <div className="ha-tabs" role="group" aria-label={t('场景范围', 'Scene scope')}>
       {['', ...livingSpaces.map((r) => r.id)].map((key) =>
@@ -176,36 +133,17 @@ function Scenes(props) {
       <section className="ha-panel">
         <header className="ha-bar"><h2>{roomName(scope)} · {t('预设', 'Presets')}</h2>
           <button disabled={!options.length} onClick={() => edit({ id: crypto.randomUUID(), name: '', english: '', room: scope,
-            condition: null, actions: [options[0]] })}>＋ {t('新建场景', 'New scene')}</button>
+            condition: null, actions: [options[0]] })}>＋ {t('新建个人场景', 'New personal scene')}</button>
         </header>
         {!options.length && <p>{t('此区域尚未布放设备。', 'No devices are placed here yet.')}</p>}
-        {error && <p role="alert">{error}</p>}
-        {home.scenes.filter((scene) => scene.room === scope).map((scene) => {
-          const c = scene.condition
-          const active = scene.actions.filter(installed)
-          return <article className="ha-preset" key={scene.id}>
-            <div><h3>{name(scene)}</h3>
-              {c && <div className="ha-condition">{roomName(c.room)} · {label(c.metric)} {c.op} {value(c.metric, c.value)}</div>}
-              <details>
-                <summary>{active.length} {t('个可用动作', active.length === 1 ? 'available action' : 'available actions')}
-                  {scene.actions.length !== active.length && ' · ' + t('含未布放设备', 'Some devices unplaced')}</summary>
-                <ol>{scene.actions.map((a, i) => <li key={i}>{describe(a)} {!installed(a) && t('（未布放）', '(unplaced)')}</li>)}</ol>
-              </details>
-            </div>
-            <div className="ha-tools">
-              <button aria-label={t('编辑 ', 'Edit ') + name(scene)} onClick={() => edit(scene)}><Pencil size={14} aria-hidden="true" />{t('编辑', 'Edit')}</button>
-              <button className="ha-primary" aria-label={t('运行 ', 'Run ') + name(scene)} onClick={() => start(scene)}
-                disabled={busy || !active.length || last?.status === 'pending'}><Play size={14} aria-hidden="true" />{t('运行', 'Run')}</button>
-            </div>
-          </article>
-        })}
+        <PresetList key={scope} {...props} scope={scope} edit={edit} />
       </section>
       <section className="ha-panel">
         <h2>{t('最近执行', 'Latest run')}</h2>
         {!last ? <p>{t('运行场景后在这里查看各个动作的执行结果。', 'Run a scene to see the outcome of each action here.')}</p> : <>
           <div className="ha-strip" role="status">
             <div className="ha-bar"><h3>{roomName(last.room)} · {name(last)}</h3><Status status={last.status} text={text} /></div>
-            <time>{time(last.time, true)}</time>
+            <time>{last.scheduled && t('定时 · ', 'Scheduled · ')}{time(last.time, true)}</time>
             {last.actions.length > 0 && <progress aria-label={t('已处理动作', 'Actions processed')} max={last.actions.length}
               value={last.actions.filter((a) => !['pending', 'waiting'].includes(a.status)).length} />}
           </div>
@@ -213,6 +151,7 @@ function Scenes(props) {
           {last.actions.map((action, i) => <div className="ha-line" key={i}>
             <span>{describe(action)}</span><Status text={text} status={action.status} />
           </div>)}
+          <RestoreSettings key={last.id} {...props} last={last} />
         </>}
       </section>
     </div>
@@ -254,7 +193,7 @@ function Trend({ series, title, text, format = rounded, color = '#087768', steps
   </figure>
 }
 
-function ClimateRoom({ home, scope, refresh, live, devices, text, send }) {
+function ClimateRoom({ admin, home, scope, refresh, live, devices, text, send }) {
   const { roomName, t, label, value, time, en } = text
   const state = home.climate[scope]
   const [error, setError] = useState('')
@@ -281,9 +220,9 @@ function ClimateRoom({ home, scope, refresh, live, devices, text, send }) {
   ]
   return <section className="ha-panel">
     <header className="ha-bar">
-      <h2>{roomName(scope)} · {t('模拟环境', 'Simulation')}</h2>
+      <h2>{roomName(scope)} · {admin ? t('模拟环境', 'Simulation') : t('温湿度调控', 'Climate control')}</h2>
       <div className="ha-tools">
-        {scope === 'bath' && <button onClick={() => update({}, true)} disabled={busy}>{t('模拟淋浴', 'Simulate shower')}</button>}
+        {admin && scope === 'bath' && <button onClick={() => update({}, true)} disabled={busy}>{t('模拟淋浴', 'Simulate shower')}</button>}
         <button role="switch" aria-checked={state.auto} disabled={busy} onClick={() => update({ auto: !state.auto })}>
           {t('自动调控', 'Auto climate')} · {value('power', state.auto)}
         </button>
@@ -312,9 +251,9 @@ function ClimateRoom({ home, scope, refresh, live, devices, text, send }) {
       <button disabled={busy || !state.auto} onClick={() => update({ overrideMinutes: held ? 0 : 30 })}>
         {held ? t('结束接管', 'End override') : t('手动接管 30 分钟', 'Override for 30 min')}
       </button>
-      <button disabled={busy} onClick={() => update({ offline: !state.offline })}>
+      {admin && <button disabled={busy} onClick={() => update({ offline: !state.offline })}>
         {state.offline ? t('恢复传感器', 'Restore sensor') : t('模拟传感器离线', 'Simulate offline sensor')}
-      </button>
+      </button>}
     </div>
     {equipment.map(({ id, name }) => {
       const device = live.device(id)
@@ -335,12 +274,12 @@ function ClimateRoom({ home, scope, refresh, live, devices, text, send }) {
     })}
     {!equipment.length && <p>{t('该房间仅监测温湿度。', 'Monitoring only. No climate appliance is installed here.')}</p>}
     <form className="ha-sim" onSubmit={(e) => { e.preventDefault(); update(draft) }}>
-      <h3>{t('模拟参数', 'Simulation settings')}</h3>
+      <h3>{admin ? t('模拟参数', 'Simulation settings') : t('湿度目标', 'Humidity target')}</h3>
       <div className="ha-fields">
-        <label>{t('季节', 'Season')}<select value={draft.season ?? state.season} onChange={(e) => adjust('season', e.target.value)}>
+        {admin && <label>{t('季节', 'Season')}<select value={draft.season ?? state.season} onChange={(e) => adjust('season', e.target.value)}>
           {['spring', 'summer', 'autumn', 'winter'].map((key) => <option key={key} value={key}>{label(key)}</option>)}
-        </select></label>
-        {fields.map(([key, title, min, max]) => <label key={key}>{title}
+        </select></label>}
+        {fields.filter(([key]) => admin || key === 'humidityTarget').map(([key, title, min, max]) => <label key={key}>{title}
           <input type="number" min={min} max={max} step={key === 'humidityTarget' ? '1' : '0.1'} required
             value={draft[key] ?? rounded(state[key])} onChange={(e) => adjust(key, e.target.value === '' ? '' : Number(e.target.value))} />
         </label>)}
@@ -501,7 +440,7 @@ export default function Automation(props) {
   const { language, devices, tab, home } = props
   const text = copy(language, devices)
   const Panel = { scenes: Scenes, climate: Climate, activity: Activity }[tab]
-  if (!Panel) return null
+  if (!Panel || (tab === 'activity' && !props.admin)) return null
   return <div className="haven-auto">
     {home ? <Panel {...props} text={text} /> : <p role="status">{text.t('正在读取家庭数据…', 'Loading household…')}</p>}
   </div>

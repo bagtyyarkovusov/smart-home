@@ -80,20 +80,25 @@ async function packPolyHaven(folder, name, dimensions, rotation) {
 }
 
 try {
-  await packPolyHaven('mid_century_lounge_chair', 'lounge-chair', [1, 1.17, 1.19])
-  await packPolyHaven('modern_coffee_table_01', 'coffee-table', [1.2, 0.39, 0.6],
-    [0, Math.SQRT1_2, 0, Math.SQRT1_2])
-  await packPolyHaven('potted_plant_04', 'potted-plant', [0.17, 0.27, 0.19])
+  if (process.argv.includes('--interiors')) {
+    await packPolyHaven('dining_chair_02', 'demo-chair', [.49, .89, .50])
+    await packPolyHaven('potted_plant_02', 'demo-foliage', [.68, .94, .70])
+  } else {
+    await packPolyHaven('mid_century_lounge_chair', 'lounge-chair', [1, 1.17, 1.19])
+    await packPolyHaven('modern_coffee_table_01', 'coffee-table', [1.2, 0.39, 0.6],
+      [0, Math.SQRT1_2, 0, Math.SQRT1_2])
+    await packPolyHaven('potted_plant_04', 'potted-plant', [0.17, 0.27, 0.19])
 
-  const lamp = await readFile(join(source, 'kenney-lamp.glb'))
-  const jsonEnd = 20 + lamp.readUInt32LE(12)
-  const document = JSON.parse(lamp.toString('utf8', 20, jsonEnd))
-  const [stem, shade] = document.materials.map((material) => material.pbrMetallicRoughness)
-  stem.baseColorFactor = [0.35, 0.21, 0.09, 1]
-  stem.metallicFactor = 0.55
-  stem.roughnessFactor = 0.38
-  shade.baseColorFactor = [0.86, 0.72, 0.52, 1]
-  await normalize(document, lamp.subarray(jsonEnd + 8), 'linen-floor-lamp', [0.4, 1.2, 0.2])
+    const lamp = await readFile(join(source, 'kenney-lamp.glb'))
+    const jsonEnd = 20 + lamp.readUInt32LE(12)
+    const document = JSON.parse(lamp.toString('utf8', 20, jsonEnd))
+    const [stem, shade] = document.materials.map((material) => material.pbrMetallicRoughness)
+    stem.baseColorFactor = [0.35, 0.21, 0.09, 1]
+    stem.metallicFactor = 0.55
+    stem.roughnessFactor = 0.38
+    shade.baseColorFactor = [0.86, 0.72, 0.52, 1]
+    await normalize(document, lamp.subarray(jsonEnd + 8), 'linen-floor-lamp', [0.4, 1.2, 0.2])
+  }
 } finally {
   await rm(temp, { recursive: true, force: true })
 }

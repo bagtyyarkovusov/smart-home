@@ -1,7 +1,9 @@
 import { useScene } from '@pascal-app/core'
 import { useViewer } from '@pascal-app/viewer'
 import { useState } from 'react'
-import { rooms } from './dashboard/model.mjs'
+import { rooms as originalRooms } from './dashboard/model.mjs'
+import { isVilla, storeys } from './dashboard/villa.mjs'
+const villaRooms = [...new Map(storeys.flat().map(r=>[r.id,r])).values()]
 import { selectPlacedItem } from './device-views'
 import { inventoryRows } from './editor-inventory.mjs'
 import { furnitureCategory } from './furniture-labels.mjs'
@@ -9,6 +11,7 @@ import { localizedName, savedLanguage } from './language.mjs'
 import { workspacePhrase as phrase, workspaceText as t } from './workspace-copy.mjs'
 
 function RoomOptions({ language }) {
+  const rooms = useScene(s=>isVilla(s.nodes)) ? villaRooms : originalRooms
   return rooms.map((room) => <option key={room.id} value={room.id}>{localizedName(room, language)}</option>)
 }
 
@@ -64,6 +67,7 @@ export function Inventory({ openCatalog }) {
   const language = savedLanguage()
   const nodes = useScene((scene) => scene.nodes)
   const selected = useViewer((viewer) => viewer.selection.selectedIds[0])
+  const rooms = isVilla(nodes) ? villaRooms : originalRooms
   const rows = inventoryRows(nodes, language, { search, room, category })
   const categories = [...new Set(Object.values(nodes).filter((node) => node.type === 'item').map((node) => node.asset.category))]
   return <>
@@ -95,7 +99,10 @@ export function Inventory({ openCatalog }) {
         const area = rooms.find((r) => r.id === row.room)
         const active = selected === item.id
         return <div key={item.id}>
-          <button type="button" aria-expanded={active} onClick={() => selectPlacedItem(item.id)}>
+          <button type="button" aria-expanded={active} onClick={() => {
+            if (isVilla(nodes)) useViewer.getState().setSelection({levelId:row.floorId, buildingId:'building_demo'})
+            selectPlacedItem(item.id)
+          }}>
             <strong>{name}</strong>
             <small>{area ? localizedName(area, language) : furnitureCategory(item.asset.category, language)} · {Math.round(x * 100)}, {Math.round(z * 100)} cm</small>
           </button>
