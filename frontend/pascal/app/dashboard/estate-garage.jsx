@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, MathUtils, Vector3 } from 'three'
 import { parts, Structure } from './estate-geometry'
+import { carriageway, garageBay, vehiclePose } from './garage-path.mjs'
 
 const ink = '#1d2630', chrome = '#b8c7cd', pearl = '#e5edee'
 
@@ -149,36 +150,6 @@ function doorPosition(panel, travel) {
   return [Math.min(y,2.08)+.248*Math.sin(angle), 8.12-.248*(1-Math.cos(angle))-Math.max(0,y-2.47), -angle]
 }
 
-const parkingZ = 5.36, turningZ = 10.98, radius = 2.52
-const straight = turningZ - parkingZ, arc = radius * Math.PI / 2
-const roadZ = turningZ + radius, bayX = 13.6, roadEndX = 24
-
-function drive(car, phase, fraction) {
-  let x = bayX, z = parkingZ, yaw = Math.PI, rotation = 0
-  if (phase === 'away' || phase === 'pulling-away') {
-    const from = bayX - radius
-    const distance = (phase === 'away' ? 1 : fraction) * (roadEndX - from)
-    x = from + distance
-    z = roadZ
-    yaw = Math.PI / 2
-    rotation = distance - straight - arc
-  } else if (phase === 'arriving' || phase === 'reversing') {
-    const arriving = phase === 'arriving'
-    const road = roadEndX - bayX - radius
-    const distance = arriving ? (1-fraction) * (straight + arc + road) : fraction * (straight + arc)
-    const angle = MathUtils.clamp((distance - straight) / radius, 0, Math.PI/2)
-    const offset = radius * (1-Math.cos(angle))
-    x += arriving ? offset + Math.max(0,distance-straight-arc) : -offset
-    z += Math.min(distance,straight) + radius*Math.sin(angle)
-    yaw += arriving ? angle : -angle
-    rotation = arriving ? straight + arc + road - distance : -distance
-  }
-  car.visible = phase !== 'away'
-  car.position.set(x, -.045 - .124*MathUtils.smoothstep(z,11.45,roadZ), z)
-  car.rotation.y = yaw
-  return rotation / .36
-}
-
 export function Garage({ garage, motion, onGarage }) {
   const groups = useMemo(shutter, [])
   const panels = useRef([]), car = useRef(), spin = useRef(0)
@@ -193,7 +164,7 @@ export function Garage({ garage, motion, onGarage }) {
     panels.current.forEach((panel, index) => {
       if (!panel) return
       const [y,z,angle] = doorPosition(index, (garage.position || 0)*2.65)
-      panel.position.set(bayX,y,z)
+      panel.position.set(garageBay.x,y,z)
       panel.rotation.x = angle
     })
     if (!motion || phase !== travel.current.phase || garage.vehiclePaused) {
@@ -201,7 +172,11 @@ export function Garage({ garage, motion, onGarage }) {
     } else {
       travel.current.progress = MathUtils.damp(travel.current.progress, progress, 18, delta)
     }
-    spin.current = drive(car.current, phase, travel.current.progress)
+    const { x, z, yaw, distance } = vehiclePose(phase, travel.current.progress)
+    car.current.visible = phase !== 'away'
+    car.current.position.set(x, -.045 - .124*MathUtils.smoothstep(z,11.45,carriageway.near), z)
+    car.current.rotation.y = yaw
+    spin.current = distance / .36
   })
   const moving = phase !== 'parked' && phase !== 'away' && !garage.vehiclePaused
   return <>

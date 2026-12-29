@@ -1,3 +1,6 @@
+import sqlite3
+from time import sleep
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -161,3 +164,38 @@ def test_season_and_clouds_reduce_solar_output(sim):
     assert sim(weather="rain").json()["solarKW"] == pytest.approx(0.72)
     assert sim(hour=7).json()["solarKW"] == 0
     assert sim(season="any").status_code == 422
+
+
+def test_arrival_retries_a_failed_scene_write_and_runs_home_once(tmp_path, monkeypatch):
+    now = 0.0
+    failed_ids = []
+    persist = SqliteStore.persist
+
+    def clocked_routes(*args):
+        return add_energy_routes(*args, clock=lambda: now)
+
+    def fail_first_home_write(store, name, document, entry=None):
+        if name == "runs" and document[0]["sceneId"] == "Home" and not failed_ids:
+            failed_ids.append(document[0]["id"])
+            raise sqlite3.OperationalError("simulated write interruption")
+        return persist(store, name, document, entry)
+
+    monkeypatch.setattr("app.main.add_energy_routes", clocked_routes)
+    monkeypatch.setattr(SqliteStore, "persist", fail_first_home_write)
+    app = create_app(tmp_path / "arrival.db")
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.post(URL, json={"door": "open", "comingHome": True}).is_success
+        now += 4
+        assert client.post(URL, json={"vehicle": "depart"}).is_success
+        now += 8
+        assert client.post(URL, json={"vehicle": "arrive"}).is_success
+        now += 10
+        for _ in range(150):
+            client.get(URL)
+            runs = client.get("/api/home").json()["runs"]
+            if runs and runs[0]["status"] != "pending":
+                break
+            sleep(0.02)
+        assert [run["id"] for run in runs] == failed_ids
+        assert len(runs) == 1
+        assert runs[0]["status"] == "succeeded"

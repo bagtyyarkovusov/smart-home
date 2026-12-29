@@ -3,6 +3,7 @@ import { balcony } from './balcony.mjs'
 import { parts, Structure } from './estate-geometry'
 import { lightAt } from './model.mjs'
 import { Garage } from './estate-garage'
+import { carriageway, drivewayApron } from './garage-path.mjs'
 
 const plaster = '#fff5e5', graphite = '#303940', bronze = '#77503a', oak = '#bf8453'
 const amber = '#ffcc85', silver = '#b5b8b5', glass = '#91bed1'
@@ -117,14 +118,22 @@ function garden(p) {
   box('#899581', 7.55,-.525,7.15, 22.9,.47,20.3)
   box('#515c65', 7.55,-.78,7.15, 22.62,.095,20.02)
   box(turf, 7.55,-.235,4.77, 22.9,.15,15.54)
-  box('#656e79', 7.55,-.235,15.3, 22.9,.13,4)
-  box(stone, 7.55,-.19,12.92, 22.9,.2,.76)
-  for (let i = 0; i < 9; i++) box('#f5efda',-2.45+i*2.5,-.162,15.3,1.45,.01,.077)
+  const { west, east, near, far } = carriageway
+  const roadCenter = (near + far) / 2
+  box('#899581', (19+east)/2,-.525,roadCenter, east-19,.47,far-near)
+  box('#656e79', (west+east)/2,-.235,roadCenter, east-west,.13,far-near)
+  const apron = drivewayApron
+  for (const [start,end] of [[west,apron.west],[apron.east,19]]) {
+    box(stone, (start+end)/2,-.19,near-.38, end-start,.2,.76)
+  }
+  for (let i = 0; i < 12; i++) box('#f5efda',-2.45+i*2.5,-.162,15.3,1.45,.01,.077)
   for (let i = 0; i < 13; i++) box(stone, -1.12,-.105,4.76+i*.58, 1.24,.122,.51)
   for (let i = 0; i < 6; i++) box(stone, 5.5,-.105,10.72+i*.318, 1.57,.122,.28)
   for (let i = 0; i < 7; i++) {
     for (let j = 0; j < 4; j++) box('#c2c2bc', 11.97+j*1.09,-.13,8.55+i*.714, 1.073,.18,.698)
   }
+  box('#a6a39d', (apron.west+apron.east)/2,-.224,(apron.near+apron.far)/2,
+    apron.east-apron.west,.115,apron.far-apron.near)
   // Plank terrace with a low banquette and side table.
   box(bronze, 5.65,-.095,9.31, 11.7,.18,2.24)
   for (let i = 0; i < 15; i++) box(i % 3 ? oak : '#b67a4e', 5.65,.003,8.28+i*.148,11.69,.016,.139)

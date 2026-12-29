@@ -20,8 +20,27 @@ export const storeys = [
 export const utilityRoom = id => ['access','hall','link','passage'].includes(id)
 export const isVilla = nodes => nodes.level_demo?.metadata?.havenVersion===3 && !!nodes.level_upper
 
-// Reuse the established furniture, wall mounts and IDs. Existing documents are
-// never migrated in place. Only an unsaved home starts from the villa template.
+// Project the stock doorway onto the terrace in older saved villas. Keep IDs
+// and preserve other edits, including a doorway the resident moved or resized.
+export function upgradeBalconyAccess(scene) {
+  const { nodes } = scene
+  if (!isVilla(nodes)) return scene
+  const wall = nodes.wall_dashboard_7, door = nodes.door_dashboard_7
+  if (wall?.type !== 'wall' || wall.parentId !== 'level_upper' ||
+      wall.children?.length !== 1 || wall.children[0] !== door?.id ||
+      wall.start[0] !== 0 || wall.start[1] !== 7 || wall.end[0] !== 3 || wall.end[1] !== 7 ||
+      door.type !== 'door' || door.parentId !== wall.id || door.wallId !== wall.id ||
+      door.width !== .84 || door.height !== 2.08 || door.openingKind !== 'door' ||
+      door.position[0] !== balcony.door.x || door.position[1] !== 0 || door.position[2] !== 0) {
+    return scene
+  }
+  return {...scene, nodes:{...nodes,
+    [wall.id]:{...wall,start:[0,balcony.z],end:[3,balcony.z]},
+    [door.id]:{...door,width:balcony.door.width,height:balcony.door.height,openingKind:'opening'},
+  }}
+}
+
+// Reuse the established furniture, wall mounts and IDs.
 export function villaLayout() {
   const doc = sampleLayout()
   const nodes = doc.scene.nodes
@@ -99,7 +118,7 @@ export function villaLayout() {
 }
 
 export function floorPlans(doc) {
-  const nodes=doc.scene.nodes
+  const nodes=upgradeBalconyAccess(doc.scene).nodes
   if(!isVilla(nodes)) return [planGeometry(doc)]
   return [nodes.level_demo,nodes.level_upper].map((level,index)=>{
     const entries=Object.entries(nodes).filter(([,n])=>n.id===level.id ||

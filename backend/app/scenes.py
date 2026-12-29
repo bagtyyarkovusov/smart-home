@@ -476,11 +476,18 @@ class SceneStrategy:
                     requestId=uuid4().hex,
                 )
             )
-        self.runs = [run, *self.runs[:19]]
-        if all(a["status"] == "skipped" for a in run["actions"]):
-            self._complete(run)
-        else:
-            self._persist(run)
+        previous_runs = self.runs
+        self.runs = [run, *previous_runs[:19]]
+        skipped = all(a["status"] == "skipped" for a in run["actions"])
+        try:
+            if skipped:
+                self._complete(run)
+            else:
+                self._persist(run)
+        except sqlite3.Error:
+            self.runs = previous_runs
+            raise
+        if not skipped:
             self.task = asyncio.create_task(self._execute(run))
         return run
 
