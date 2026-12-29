@@ -174,7 +174,7 @@ function Scenes(props) {
     </div>
     <div className="ha-grid">
       <section className="ha-panel">
-        <header className="ha-bar"><h2>{roomName(scope)} · {t('预设', 'Presets')}</h2>
+        <header className="ha-bar"><h2>{roomName(scope)} · {t('我的预设', 'My presets')}</h2>
           <button disabled={!options.length} onClick={() => edit({ id: crypto.randomUUID(), name: '', english: '', room: scope,
             condition: null, actions: [options[0]] })}>＋ {t('新建场景', 'New scene')}</button>
         </header>
@@ -475,7 +475,7 @@ function Activity({ home, text, language, selectedDevice }) {
       <ol className="ha-events">{events.slice(0, limit).map((entry, index) => {
         const key = entry.capability
         return <li key={entry.type + '-' + (entry.requestId || entry.time + '-' + index)}>
-          <time dateTime={entry.time}>{time(entry.time, true)}</time>
+          <time dateTime={entry.time}>{entry.actor && <strong>{entry.actor} · </strong>}{time(entry.time, true)}</time>
           <div>
             <h3>{roomName(entry.room)} · {entry.deviceId ? deviceName(entry.deviceId) : label(entry.type)}</h3>
             {entry.type === 'command' && key ? <div>

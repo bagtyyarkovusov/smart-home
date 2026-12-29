@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.activity import event, timestamp
+from app.activity import actor, event, timestamp
 from app.device_config import DEVICE_ROOM, DEVICES, ROOMS
 from app.domain import CapabilityValue, CommandIntent
 
@@ -275,10 +275,22 @@ class SceneStrategy:
         self.runs = store.policy("runs", [])
         self.task = None
 
-    def save(self, scene: Scene):
-        updated = {**self.scenes, scene.id: scene}
-        self.store.persist("scenes", [s.model_dump() for s in updated.values()])
-        self.scenes = updated
+    def private(self, username: str):
+        return self.store.policy("presets:" + username, {})
+
+    def available(self, username: str):
+        return {
+            **self.scenes,
+            **{
+                key: Scene.model_validate(value)
+                for key, value in self.private(username).items()
+            },
+        }
+
+    def save(self, scene: Scene, username: str):
+        personal = self.private(username)
+        personal[scene.id] = scene.model_dump()
+        self.store.persist("presets:" + username, personal)
 
     def _persist(self, run):
         self.store.persist(
@@ -291,6 +303,7 @@ class SceneStrategy:
                 f"场景 · {run['name']}",
                 f"Scene · {run['english']}",
                 runId=run["id"],
+                actor=run.get("actor", "system"),
             ),
         )
 
@@ -337,6 +350,7 @@ class SceneStrategy:
         run = {
             "id": uuid4().hex,
             "sceneId": scene.id,
+            "actor": actor.get(),
             "room": scene.room,
             "name": scene.name,
             "english": scene.english,

@@ -1,21 +1,22 @@
 'use client'
-import {useEffect, useState} from 'react'
+import {createContext, useContext, useEffect, useState} from 'react'
 import {HavenBrand, HavenLanguage} from './haven-brand'
 import {languageKey, savedLanguage, setDocumentLanguage} from './language.mjs'
 import {request} from './client.mjs'
+
+const Account = createContext(null)
+export function useAccount() { return useContext(Account) }
 
 export default function Session({children}) {
   const [session, setSession] = useState(null)
   const [lang, setLang] = useState('zh')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [started, setStarted] = useState(false)
   const say = (zh, en) => lang === 'zh' ? zh : en
 
   function apply(next) {
     setError('')
     setSession(next)
-    if (next.authenticated) setStarted(true)
   }
   function check() {
     request('/api/session').then(apply).catch(() => setError('offline'))
@@ -29,14 +30,16 @@ export default function Session({children}) {
   }, [])
   async function submit(event) {
     event.preventDefault()
-    const password = new FormData(event.target).get('password')
+    const form = new FormData(event.currentTarget)
+    const password = form.get('password')
+    const username = form.get('username').trim()
     setBusy(true)
-    try { apply(await request('/api/session', {method:'POST', body:{password}})) }
+    try { apply(await request('/api/session', {method:'POST', body:{username,password}})) }
     catch (e) { setError(e.status === 401 ? 'invalid' : e.status === 429 ? 'wait' : 'offline') }
     finally { setBusy(false) }
   }
   return <>
-    {started && <div inert={!session?.authenticated}>{children}</div>}
+    {session?.authenticated && <Account.Provider key={session.username} value={session}>{children}</Account.Provider>}
     {!session?.authenticated && <main className="haven-access">
       <form onSubmit={submit}>
         <div className="haven-header"><HavenBrand language={lang}/><HavenLanguage language={lang} onChange={(next) => {
@@ -46,7 +49,10 @@ export default function Session({children}) {
         <section>
           {session && <>
             <h1>{say('登录家庭控制台','Sign in to your home')}</h1>
-            <label>{say('家庭密码','Household password')}
+            <label>{say('账号','Username')}
+              <input name="username" autoComplete="username" defaultValue="admin" required maxLength={31}/>
+            </label>
+            <label>{say('密码','Password')}
               <input type="password" autoFocus autoComplete="current-password" name="password" required maxLength={256}/>
             </label>
             <button type="submit" disabled={busy}>{say('登录','Sign in')}</button>

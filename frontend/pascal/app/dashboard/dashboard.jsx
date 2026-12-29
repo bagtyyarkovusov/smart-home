@@ -1,4 +1,6 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
+import {useAccount} from '../session'
+import Residents from './residents'
 import HomeScene from './home-scene'
 import Automation from './automation.jsx'
 import {Maximize2, Minimize2, LogOut, Scan, Sun, PencilLine, Moon, House, DoorOpen, SlidersHorizontal} from 'lucide-react'
@@ -84,12 +86,14 @@ function useHouse() {
 }
 
 export default function Dashboard() {
+  const account = useAccount()
+  const admin = account.role === 'admin'
   const [language, setLanguage] = useState(savedLanguage)
   const t = (zh) => language === 'en' ? copy[zh] || zh : zh
   const say = (zh, en) => language === 'en' ? en : zh
   const describe = entry => localizedName(entry, language)
   const tabs = {overview:t('总览'), devices:say('设备管理','Devices'), scenes:say('房间场景','Room scenes'),
-    climate:say('温湿度调控','Climate control'),activity:t('运行日志')}
+    climate:say('温湿度调控','Climate control'),...(admin ? {activity:t('运行日志'),residents:say('用户管理','Manage users')} : {})}
   const [tab, setTab] = useState('overview')
   const [sample] = useState(sampleLayout)
   const [saved, setSaved] = useState(null)
@@ -213,6 +217,7 @@ export default function Dashboard() {
         <button key={id} aria-current={tab===id?'page':undefined} onClick={()=>navigate(id)}>{name}</button>)}</nav>
       <div className="dash-header-controls">
         <span className="haven-connection" data-connected={live.link==='connected'}>{t(linkLabels[live.link])}</span>
+        <span>{account.username}</span>
         <HavenLanguage language={language} onChange={setLanguage}/>
         <button title={say('退出登录','Sign out')} aria-label={say('退出登录','Sign out')} onClick={async()=>{
           try { await request('/api/session',{method:'DELETE'}); location.reload() }
@@ -227,13 +232,13 @@ export default function Dashboard() {
           <span>{say('模拟住宅','Simulated home')}</span>
           {stats.length>0 && <span>{say('室内平均','Indoor average')} · {mean('temperature')} °C · {mean('humidity')}%</span>}
         </div>}
-        <button className="dash-primary" disabled={saving||loading||layoutError} onClick={openEditor}>
+        {admin && <button className="dash-primary" disabled={saving||loading||layoutError} onClick={openEditor}>
           <PencilLine size={16}/>{say('编辑户型','Edit floor plan')}
-        </button>
+        </button>}
       </section>
       {(offline||layoutError||error) && <div role="alert" className="dash-notice">{error||say('数据暂不可用，请重新加载。','Home data unavailable. Reload to continue.')}
         <button onClick={()=>{setError('');refresh();load()}}>{say('重试','Retry')}</button></div>}
-      {unavailable ? <p role="status">{!offline&&!layoutError && t('正在加载户型')}</p> : tab==='overview' ? <>
+      {admin && tab === 'residents' ? <Residents say={say}/> : unavailable ? <p role="status">{!offline&&!layoutError && t('正在加载户型')}</p> : tab==='overview' ? <>
         <section className="dash-scenes" aria-label={t('场景')}>
           {scenes.filter(s=>!s.room).map(s=>{
             const Icon=sceneIcons[s.id]||SlidersHorizontal

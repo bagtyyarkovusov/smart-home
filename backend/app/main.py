@@ -93,7 +93,7 @@ def create_app(
 
     application = FastAPI(title="Smart Home API", lifespan=lifespan)
 
-    valid_session = install_sessions(application)
+    valid_session = install_sessions(application, resolved_database_path)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=[ORIGIN],
