@@ -436,6 +436,18 @@ function Storey({ plan, room, selectRoom, bindings, lampOn, controls, fullWalls,
   </>
 }
 
+function Speakers({ floor, ids, open }) {
+  return floor.rooms.filter(room=>ids.includes(room.id)).map(room=><group key={room.id}
+    position={[room.x+room.w-.3, .45, room.z+room.d-.3]}
+    onClick={event=>{if(event.delta<=4){event.stopPropagation();open(room.id)}}}>
+    <Box at={[0,0,0]} size={[.26,.56,.25]} color="#242326"/>
+    {[.12,-.12].map((y,index)=><mesh key={y} position={[0,y,.127]}>
+      <circleGeometry args={[index ? .075 : .048,14]}/>
+      <meshStandardMaterial color="#b3907a"/>
+    </mesh>)}
+  </group>)
+}
+
 export default function HomeScene(props) {
   const {plan,plans,room,view,hour,energy,onGarage,controls,t}=props
   // Software rasterizers can stall even the surrounding HTML controls when
@@ -476,6 +488,7 @@ export default function HomeScene(props) {
           <Storey {...props} motion={motion} plan={floor} controls={controls.filter(c=>c.level===floor.level)}
             overlay={overlay} fullWalls={outside||props.fullWalls} showLabels={!outside&&props.showLabels}
             outside={outside} selectRoom={outside?()=>{}:props.selectRoom} />
+          {plan.sample && props.onAudioZone && <Speakers floor={floor} ids={props.speakerRooms} open={props.onAudioZone}/> }
         </group>)}
       </>}
     </Canvas>
