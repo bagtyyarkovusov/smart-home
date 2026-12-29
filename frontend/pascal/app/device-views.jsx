@@ -5,13 +5,18 @@ import { Html } from '@react-three/drei'
 import { createPortal, useFrame } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { workspaceText as t, workspacePhrase as phrase } from './workspace-copy.mjs'
+import { furnitureName } from './furniture-labels.mjs'
+import { savedLanguage } from './language.mjs'
+
 const commandLabels = {
-  pending: 'Command pending',
-  succeeded: 'Command confirmed',
-  timed_out: 'Command timed out',
-  rejected: 'Command rejected',
+  pending: '命令处理中',
+  succeeded: '命令已确认',
+  timed_out: '命令超时',
+  rejected: '命令被拒绝',
 }
-const modeLabel = (value) => value[0].toUpperCase() + value.slice(1)
+const modes = { cool: '制冷', dry: '除湿', fan: '送风', heat: '制热' }
+const modeLabel = (value) => phrase(modes[value] || value, value[0].toUpperCase() + value.slice(1))
 
 export function selectPlacedItem(id, event) {
   event?.stopPropagation()
@@ -22,7 +27,7 @@ export function selectPlacedItem(id, event) {
 export function confirmedStatus(states, climate) {
   const power = states?.power
   const on = power?.value === true
-  const label = power ? (on ? 'On' : 'Off') : 'Unknown'
+  const label = t(power ? (on ? '开启' : '关闭') : '待确认')
   const mode = states?.mode
   const target = states?.targetTemperature
   const latest = Object.values(states ?? {}).reduce(
@@ -30,9 +35,11 @@ export function confirmedStatus(states, climate) {
   )
   return {
     on, label,
-    summary: climate && mode && target ? [label, modeLabel(mode.value), target.value + ' °C'].join(' · ') : label,
+    summary: climate && mode && target
+      ? [label, modeLabel(mode.value), target.value + ' °C'].join(' · ')
+      : states?.brightness ? label + ' · ' + states.brightness.value + '%' : label,
     updatedAt: latest?.updatedAt,
-    description: latest ? 'Confirmed at ' + latest.updatedAt : 'Waiting for confirmed state',
+    description: latest ? t('确认于') + ' ' + latest.updatedAt : t('等待确认状态'),
   }
 }
 
@@ -41,35 +48,42 @@ export function DeviceControls({ item, id, device, climate }) {
   const status = confirmedStatus(states, climate)
   const disabled = !states?.power || command?.status === 'pending'
   const target = capabilities?.targetTemperature
-  const title = climate ? 'Smart Home climate' : 'Smart Home power'
+  const title = climate ? phrase('智慧家居温控', 'Smart Home climate') : t('智慧家居电源控制')
   return <section className="power-panel" aria-label={title}>
     <strong>{title}</strong>
-    <p>{item.name} · {id}</p>
-    <p role="status">Confirmed {climate ? 'settings' : 'power'} · <b>{status.summary}</b></p>
+    <p>{item.name !== item.asset.name ? item.name : furnitureName(item.asset, savedLanguage())} · {id}</p>
+    <p role="status">{climate ? phrase('已确认设置', 'Confirmed settings') : t('已确认电源状态')} · <b>{status.summary}</b></p>
     {status.updatedAt && <time dateTime={status.updatedAt}>{status.updatedAt}</time>}
-    <div className="power-actions" role="group" aria-label="Power">
+    <div className="power-actions" role="group" aria-label={phrase('电源', 'Power')}>
       {[true, false].map((value) => <button key={String(value)} onClick={() => request('power', value)}
-        aria-pressed={states?.power?.value === value} disabled={disabled}>{value ? 'On' : 'Off'}</button>)}
+        aria-pressed={states?.power?.value === value} disabled={disabled}>{t(value ? '开启' : '关闭')}</button>)}
     </div>
+    {capabilities?.brightness && <label>{phrase('亮度', 'Brightness')}
+      <select value={states?.brightness?.value ?? ''} disabled={disabled}
+        onChange={(event) => request('brightness', Number(event.target.value))}>
+        {[...new Set([1, 10, 25, 50, 75, 100, states?.brightness?.value])].filter(Number.isFinite)
+          .sort((a, b) => a - b).map((v) => <option key={v} value={v}>{v}%</option>)}
+      </select>
+    </label>}
     {climate && target && capabilities.mode && <div className="climate-settings">
-      <label><span>Mode</span>
-        <select aria-label="Mode" title={states?.mode?.updatedAt} value={states?.mode?.value ?? ''} disabled={disabled}
+      <label><span>{phrase('模式', 'Mode')}</span>
+        <select title={states?.mode?.updatedAt} value={states?.mode?.value ?? ''} disabled={disabled}
           onChange={(event) => request('mode', event.target.value)}>
           {capabilities.mode.choices.map((mode) => <option key={mode} value={mode}>{modeLabel(mode)}</option>)}
         </select>
       </label>
-      <label><span>Target temperature</span>
-        <select aria-label="Target temperature" title={states?.targetTemperature?.updatedAt} value={states?.targetTemperature?.value ?? ''} disabled={disabled}
+      <label><span>{phrase('目标温度', 'Target temperature')}</span>
+        <select title={states?.targetTemperature?.updatedAt} value={states?.targetTemperature?.value ?? ''} disabled={disabled}
           onChange={(event) => request('targetTemperature', Number(event.target.value))}>
           {Array.from({ length: target.maximum - target.minimum + 1 }, (_, index) => target.minimum + index)
             .map((value) => <option key={value} value={value}>{value} {target.unit}</option>)}
         </select>
       </label>
     </div>}
-    {command && <p role="status">{commandLabels[command.status] ?? command.status}</p>}
+    {command && <p role="status">{t(commandLabels[command.status] ?? command.status)}</p>}
     {error && <p role="alert">{error}</p>}
     {command?.status === 'pending' && (command.deviceId || error) && (
-      <button onClick={checkCommandStatus}>Check command status</button>
+      <button onClick={checkCommandStatus}>{t('查询命令状态')}</button>
     )}
   </section>
 }
@@ -85,7 +99,7 @@ export function DevicePlan({ item, point, states, climate }) {
     const node = badge.current
     if (!node) return
     const svg = node.ownerSVGElement
-    const width = climate ? 119 : 44
+    const width = climate ? 140 : 94
     function update() {
       const matrix = node.parentElement.getScreenCTM()
       if (!matrix) return
@@ -110,13 +124,13 @@ export function DevicePlan({ item, point, states, climate }) {
   }, [climate])
   const [x, z] = point
   const status = confirmedStatus(states, climate)
-  const width = climate ? 119 : 44
-  const name = climate ? 'wall AC' : 'floor lamp'
-  return <g transform={'translate(' + x + ' ' + z + ')'} aria-label={'2D ' + (climate ? 'AC' : 'lamp') + ' power ' + status.label}>
+  const width = climate ? 140 : 94
+  const name = climate ? phrase('壁挂空调', 'wall AC') : phrase('落地灯', 'floor lamp')
+  return <g transform={'translate(' + x + ' ' + z + ')'} aria-label={'2D ' + name + ' · ' + status.summary}>
     {!climate && <circle r={0.29} fill="none" stroke={status.on ? '#c47a15' : '#2457b8'} strokeWidth={0.025} pointerEvents="none" />}
     <g ref={badge}>
       <g className="plan-power" role="button" tabIndex={selecting ? 0 : -1}
-        aria-label={'Select ' + name + ' in 2D · ' + status.summary} aria-description={status.description}
+        aria-label={phrase('在 2D 图中选择' + name, 'Select ' + name + ' in 2D') + ' · ' + status.summary} aria-description={status.description}
         pointerEvents={selecting ? 'auto' : 'none'}
         onClick={(event) => selectPlacedItem(item.id, event)}
         onKeyDown={(event) => {
@@ -164,14 +178,14 @@ export function DeviceScene({ item, states, climate, snapshot }) {
   })
   if (!anchor) return null
   const height = item.asset.dimensions[1] * (liveScale ?? item.scale)[1]
-  const name = climate ? 'wall AC' : 'floor lamp'
+  const name = climate ? phrase('壁挂空调', 'wall AC') : phrase('落地灯', 'floor lamp')
   return createPortal(<>
-    {!climate && status.on && <pointLight position={[0, height * 0.88, 0]} color="#ffc28a" intensity={32} distance={3.2} />}
+    {!climate && status.on && <pointLight position={[0, height * 0.88, 0]} color="#ffc28a" intensity={32 * (states?.brightness?.value ?? 100) / 100} distance={3.2} />}
     <Html position={climate ? [0, 0.43, 0.11] : [0, height + 0.28, 0]} center
       style={{ pointerEvents: selecting ? 'auto' : 'none' }}>
       <button className="scene-power" data-on={status.on} data-climate={climate || undefined} disabled={!selecting}
         onClick={(event) => selectPlacedItem(item.id, event)}
-        aria-label={'Select ' + name + ' in 3D · ' + status.summary} title={status.description}
+        aria-label={phrase('在 3D 图中选择' + name, 'Select ' + name + ' in 3D') + ' · ' + status.summary} title={status.description}
         aria-description={status.description}>{status.summary}</button>
     </Html>
   </>, anchor)

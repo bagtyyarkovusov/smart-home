@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { projectFrame, projectReports, updateCommand } from './device-projection.mjs'
 
-export const api = process.env.NEXT_PUBLIC_SMART_HOME_API || 'http://127.0.0.1:8160'
+import { api, apiFetch } from './client.mjs'
+export { api }
 const socketUrl = new URL('/api/ws?devices=all', api)
 socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
 const commandUrl = (id) => api + '/api/devices/' + id + '/commands'
@@ -33,7 +34,7 @@ export function useDevices() {
     const { deviceId } = pending
     if (inFlight.current.get(deviceId) !== pending) return
     if (incoming.status === 'succeeded') {
-      const response = await fetch(`${api}/api/devices/${deviceId}/state`, {
+      const response = await apiFetch(`${api}/api/devices/${deviceId}/state?all=true`, {
         cache: 'no-store', signal: AbortSignal.timeout(5000),
       })
       if (!response.ok) throw new Error('Confirmed state HTTP ' + response.status)
@@ -58,7 +59,7 @@ export function useDevices() {
       return
     }
     try {
-      const response = await fetch(commandUrl(deviceId) + '/' + encodeURIComponent(requestId), {
+      const response = await apiFetch(commandUrl(deviceId) + '/' + encodeURIComponent(requestId), {
         cache: 'no-store', signal: AbortSignal.timeout(5000),
       })
       if (!response.ok) throw new Error('Command lookup HTTP ' + response.status)
@@ -125,7 +126,7 @@ export function useDevices() {
     pending.submitting = true
     const { deviceId, requestId, capability, value } = pending
     try {
-      const response = await fetch(commandUrl(deviceId), {
+      const response = await apiFetch(commandUrl(deviceId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ requestId, capability, value }),

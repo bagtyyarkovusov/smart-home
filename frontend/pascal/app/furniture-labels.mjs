@@ -1,8 +1,10 @@
 const names = {
+  'wall-ac': '壁挂空调',
   'floor-lamp': '落地灯', 'lounge-chair': '休闲椅', 'coffee-table': '茶几',
   'potted-plant': '盆栽', rug: '地毯', stool: '矮凳', bench: '长凳', 'ceramic-vase': '陶瓷花瓶',
 }
 const categories = {
+  Climate: '温控', furniture: '家具',
   Lighting: '照明', Seating: '座椅', Tables: '桌几', Decor: '装饰', Plants: '绿植', Rugs: '地毯',
 }
 

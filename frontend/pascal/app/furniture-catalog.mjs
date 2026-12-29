@@ -1,3 +1,4 @@
+import { furnitureName, furnitureCategory } from './furniture-labels.mjs'
 import furnitureTemplates from './furniture-catalog.json' with { type: 'json' }
 
 export { furnitureTemplates }
@@ -10,6 +11,7 @@ export function filterFurniture(search, category = '', templates = furnitureTemp
   const query = search.trim().toLowerCase()
   return templates.filter((asset) =>
     (!category || asset.category === category) &&
-    (asset.name.toLowerCase().includes(query) || asset.category.toLowerCase().includes(query)),
+    [asset.name, asset.category, furnitureName(asset), furnitureCategory(asset.category)]
+      .some((label) => label.toLowerCase().includes(query)),
   )
 }

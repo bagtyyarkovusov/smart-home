@@ -10,7 +10,9 @@ import { configureViewer, setSlotDefaultOverrides, useViewer } from '@pascal-app
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { confirmedStatus, DeviceControls, DevicePlan, DeviceScene, selectPlacedItem } from './device-views'
 import { filterFurniture, floorLamp, furnitureById, furnitureCategories } from './furniture-catalog.mjs'
-import { acDeviceId, deviceForTemplate, deviceId, findBoundItem, findWallMount, importWeek13Layout, layoutDocument, layoutId, mountedPlanPosition, proceduralFloorLamp, startingScene } from './scene.mjs'
+import { acDeviceId, deviceForTemplate, deviceId, findBoundItem, findWallMount, layoutDocument, layoutId, mountedPlanPosition, proceduralFloorLamp, startingScene } from './scene.mjs'
+import { Inventory } from './editor-inventory-panel'
+import { readLayout } from './editor-inventory.mjs'
 import { apiFetch } from './client.mjs'
 import { api, useDevices } from './use-devices'
 
@@ -88,14 +90,14 @@ function LayoutTools() {
     }
   }}>
     <div className="layout-tool-switch" role="group" aria-label={t('户型工具面板')}>
-      {['Draw', 'Catalog'].map((name) => <button key={name} type="button" aria-pressed={panel === name}
+      {['Draw', 'Catalog', 'Inventory'].map((name) => <button key={name} type="button" aria-pressed={panel === name}
         onClick={() => {
-          if (name === 'Draw') cancelPlacement()
-          else cancelDrawing()
+          if (name !== 'Catalog') cancelPlacement()
+          if (name !== 'Draw') cancelDrawing()
           setPanel(name)
-        }}>{name === 'Draw' ? t('绘制') : t('家具目录')}</button>)}
+        }}>{name === 'Draw' ? t('绘制') : name === 'Catalog' ? t('家具目录') : phrase('清单', 'Inventory')}</button>)}
     </div>
-    {panel === 'Draw' ? <div className="drawing-actions">
+    {panel === 'Inventory' ? <Inventory openCatalog={() => setPanel('Catalog')} /> : panel === 'Draw' ? <div className="drawing-actions">
       <button type="button" disabled={loading} onClick={() => drawWalls('walls')}>{t('绘制墙体')}</button>
       <button type="button" disabled={loading} onClick={() => drawWalls('rectangle')}>{t('绘制房间')}</button>
     </div> : <>
@@ -186,6 +188,7 @@ function DemoEditor() {
   const bindingRef = useRef({})
   // Undefined means loading failed. Only a real 404 permits create-only writes.
   const revision = useRef(undefined)
+  const loadSequence = useRef(0)
   const [conflict, setConflict] = useState(false)
   const writes = useRef(Promise.resolve())
   const [saveStatus, setSaveStatus] = useState('idle')
@@ -295,15 +298,34 @@ function DemoEditor() {
     }
   }), [])
 
+  function downloadLayout() {
+    const doc = layoutDocument(getSavedSceneDocument(), bindingRef.current)
+    const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'haven-layout.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   async function importLayout(event) {
     const [file] = event.target.files
     event.target.value = ''
     if (!file) return
     try {
-      const { scene, bindings: importedBindings } = importWeek13Layout(JSON.parse(await file.text()))
+      if (file.size > 5_000_000) throw new Error('File too large')
+      const { scene, bindings: importedBindings } = readLayout(await file.text())
+      if (hasGeometry && !window.confirm(phrase(
+        '导入会替换当前户型及家具并自动保存。确定继续？',
+        'Import replaces the current floor plan and inventory, then autosaves. Continue?',
+      ))) return
       cancelPlacement()
+      cancelDrawing()
       applySceneGraphToEditor(scene)
       updateBindings(importedBindings)
+      useEditor.getState().setPhase('building')
+      selectDefaultBuildingAndLevel()
+      openEditorView('2d')
       setSaveStatus('pending')
       setImportError('')
     } catch {
@@ -433,11 +455,14 @@ function DemoEditor() {
   }, [placingItem, activeItem, hasPlan, boundItem, mode, selectedNode])
 
   const load = useCallback(async () => {
+    const sequence = ++loadSequence.current
     const response = await apiFetch(endpoint, { cache: 'no-store' })
     const document = response.ok ? await response.json() : null
     if (!response.ok && response.status !== 404) {
       throw new Error(`Load HTTP ${response.status}`)
     }
+    // A superseded request must never replace the active document's ETag.
+    if (sequence !== loadSequence.current) return document?.scene ?? startingScene()
     revision.current = response.ok ? response.headers.get('ETag') ?? undefined : null
     setHasSaved(Boolean(document))
     updateBindings(document?.bindings ?? {})
@@ -454,7 +479,10 @@ function DemoEditor() {
         method: 'PUT', headers: { 'Content-Type': 'application/json', ...guard }, body,
         keepalive: options?.keepalive && body.length < 48_000,
       })
-      if ([409, 412].includes(response.status)) setConflict(true)
+      if ([409, 412].includes(response.status)) {
+        revision.current = undefined
+        setConflict(true)
+      }
       if (!response.ok) throw new Error(`Save HTTP ${response.status}`)
       revision.current = response.headers.get('ETag') ?? undefined
       setConflict(false)
@@ -463,6 +491,16 @@ function DemoEditor() {
     writes.current = write
     return write
   }, [])
+
+  useEffect(() => {
+    if (!conflict && saveStatus !== 'error') return
+    const protectDraft = (event) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', protectDraft)
+    return () => window.removeEventListener('beforeunload', protectDraft)
+  }, [conflict, saveStatus])
 
   async function saveNow() {
     setSaveStatus('saving')
@@ -487,10 +525,9 @@ function DemoEditor() {
     </header>
     <div className="host-bar">
       <div className="editor-layout-actions">
-        {!hasGeometry && <>
-          <button disabled={loading} onClick={() => importInput.current.click()}>{t('导入户型')}</button>
-          <input ref={importInput} type="file" hidden accept=".json,application/json" onChange={importLayout} />
-        </>}
+        <button disabled={loading || conflict} onClick={() => importInput.current.click()}>{t('导入户型')}</button>
+        <input ref={importInput} type="file" hidden accept=".json,application/json" onChange={importLayout} />
+        <button disabled={loading} onClick={downloadLayout}>{phrase('导出 JSON', 'Export JSON')}</button>
         <label>{t('3D 墙体显示')} <select value={wallMode} onChange={(event) => useViewer.getState().setWallMode(event.target.value)}>
           <option value="up">{t('完整墙体')}</option>
           <option value="cutaway">{t('剖切')}</option>
@@ -499,10 +536,10 @@ function DemoEditor() {
         </select></label>
       </div>
       <div className="editor-layout-actions editor-save-actions">
-        <span className="editor-save-status" data-state={saveStatus} role="status">
+        <span className="editor-save-status" data-state={conflict ? 'error' : saveStatus} role="status">
           {conflict ? phrase('其他窗口已保存，请先导出草稿再重新加载。', 'Newer save found. Export your draft before reloading.') : saveStatus === 'saved' && !hasSaved ? t('可保存') : t(saveLabels[saveStatus])}
         </span>
-        <button className="editor-save" disabled={loading || saveStatus === 'saving'} onClick={saveNow}>
+        <button className="editor-save" disabled={loading || conflict || saveStatus === 'saving'} onClick={saveNow}>
           {saveStatus === 'error' ? t('重试保存') : t('保存户型')}
         </button>
       </div>
@@ -512,7 +549,7 @@ function DemoEditor() {
       {placedDevices.length ? <ul>{placedDevices.map(([item, id, device]) => {
         const status = confirmedStatus(device.states, id === acDeviceId)
         return <li key={id}>
-          <button onClick={(event) => selectPlacedItem(item.id, event)}>{furnitureName(item.asset)} · {id}</button>
+          <button onClick={(event) => selectPlacedItem(item.id, event)}>{item.name && item.name !== item.asset.name ? item.name : furnitureName(item.asset)} · {id}</button>
           <b>{status.summary}</b>
           {status.updatedAt && <time dateTime={status.updatedAt}>{status.updatedAt}</time>}
         </li>

@@ -1,23 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import HomeScene from './home-scene'
-import CustomScene from './custom-scene'
+import Automation from './automation.jsx'
+import {Maximize2, Minimize2, LogOut, Scan, Sun, PencilLine, Moon, House, DoorOpen, SlidersHorizontal} from 'lucide-react'
+import { DeviceCard, describeDevice } from './device-card'
+import { placedDevices } from './placement.mjs'
+import { apiFetch, request } from '../client.mjs'
 import { HavenBrand, HavenLanguage } from '../haven-brand'
 import { copy } from './copy.mjs'
 import { languageKey, localizedName, savedLanguage, setDocumentLanguage } from '../language.mjs'
 import { FurnitureSymbol, PlanDevice, PlanFinishes, PlanLight, PlanWall } from './plan-art'
 import { furnitureName } from '../furniture-labels.mjs'
-import { api, useLamp } from '../use-lamp'
+import { api, useDevices } from '../use-devices'
 import { deviceId } from '../scene.mjs'
-import { curtainMount, devices, lightAt, planGeometry, rooms, sampleLayout, scenes } from './model.mjs'
+import { lightAt, planGeometry, sampleLayout } from './model.mjs'
 import './dashboard.css'
 
 const layoutUrl = `${api}/api/layouts/week-13/pascal`
-const storageKey = 'smart-home-dashboard-v1'
 const linkLabels = { connected: '后端已连接', connecting: '连接中', disconnected: '连接已断开', paused: '已暂停' }
-const sceneLabels = { Home: '回家', Away: '离家', Sleep: '睡眠', Focus: '专注', Movie: '观影' }
-const statusLabels = { rejected: '已拒绝', timed_out: '命令超时' }
-const types = { Light: '◉', Outlet: '⏻', Sensor: '◎', Climate: '❄', Curtains: '▤', TV: '▣', Hood: '≋', Vacuum: '◌', Router: '⌁' }
-
 function timeOfDay() {
   const now = new Date()
   return now.getHours() + now.getMinutes() / 60
@@ -59,285 +58,234 @@ function Plan({ plan, mode, room, selectRoom, lampOn, bindings, controls, hour, 
   </svg>
 }
 
+const sceneIcons = { Home:House, Away:DoorOpen, Sleep:Moon }
+
+function useHouse() {
+  const [home,setHome] = useState(null)
+  const [offline,setOffline] = useState(false)
+  const last = useRef(0)
+  const refresh = useCallback(async () => {
+    const seq = ++last.current
+    try {
+      const data = await request('/api/home')
+      if (seq === last.current) { setHome(data); setOffline(false) }
+    } catch { if (seq === last.current) setOffline(true) }
+  },[])
+  useEffect(() => {
+    let stopped = false, timer
+    async function poll() {
+      await refresh()
+      if (!stopped) timer = setTimeout(poll,2000)
+    }
+    poll()
+    return () => { stopped=true; clearTimeout(timer) }
+  },[refresh])
+  return {home,refresh,offline}
+}
+
 export default function Dashboard() {
   const [language, setLanguage] = useState(savedLanguage)
   const t = (zh) => language === 'en' ? copy[zh] || zh : zh
   const say = (zh, en) => language === 'en' ? en : zh
-  const describe = (entry) => localizedName(entry, language)
-  useEffect(() => {
-    localStorage.setItem(languageKey, language)
-    setDocumentLanguage(language)
-  }, [language])
-  const lamp = useLamp()
+  const describe = entry => localizedName(entry, language)
+  const tabs = {overview:t('总览'), devices:say('设备管理','Devices'), scenes:say('房间场景','Room scenes'),
+    climate:say('温湿度调控','Climate control'),activity:t('运行日志')}
+  const [tab, setTab] = useState('overview')
   const [sample] = useState(sampleLayout)
-  const [savedLayout, setSavedLayout] = useState(null)
-  const [layoutStatus, setLayoutStatus] = useState('正在加载户型')
-  const [saving, setSaving] = useState(false)
-  const [room, setRoom] = useState('')
-  const [selectedDevice, setSelectedDevice] = useState(null)
-  const [mode, setMode] = useState('3D')
-  const [tab, setTab] = useState('总览')
-  const [zoom, setZoom] = useState(100)
-  const [temperature, setTemperature] = useState(24)
-  const [sceneNote, setSceneNote] = useState('')
-  const [queuedLamp, setQueuedLamp] = useState(null)
-  const [activeScene, setActiveScene] = useState('')
-  const [sceneEditor, setSceneEditor] = useState(null)
-  const [hour, setHour] = useState(14)
-  const [liveTime, setLiveTime] = useState(false)
-  const [fullWalls, setFullWalls] = useState(false)
-  const [showLabels, setShowLabels] = useState(false)
-  const [motion, setMotion] = useState(true)
-  const [local, setLocal] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(storageKey)) || { settings: {}, log: [] } }
-    catch { return { settings: {}, log: [] } }
-  })
+  const [saved, setSaved] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [layoutError,setLayoutError] = useState(false)
+  const [error,setError] = useState('')
+  const [saving,setSaving] = useState(false)
+  const [room,setRoom] = useState('')
+  const [selected,setSelected] = useState('')
+  const [search,setSearch] = useState('')
+  const [category,setCategory] = useState('')
+  const [mode,setMode] = useState('3D')
+  const [zoom,setZoom] = useState(100)
+  const [full,setFull] = useState(false)
+  const [fit,setFit] = useState(0)
+  const [lighting,setLighting] = useState(false)
+  const [hour,setHour] = useState(14)
+  const [liveTime,setLiveTime] = useState(false)
+  const [fullWalls,setFullWalls] = useState(false)
+  const [showLabels,setShowLabels] = useState(false)
+  const [motion,setMotion] = useState(true)
+  const [runId,setRunId] = useState(null)
+  const [starting,setStarting] = useState(false)
+  const live = useDevices()
+  const {home,refresh,offline} = useHouse()
+  const doc = saved || sample
+  const plan = useMemo(()=>planGeometry(doc),[doc])
+  const placed = placedDevices(doc,plan,home?.devices)
+  const roomName = id => describe(plan.rooms.find(r=>r.id===id) || plan.rooms[0])
+  const devices = placed.map(d=>describeDevice({...d,name:describe(d)}, live, home?.devices[d.id],language))
+  const run = home?.runs?.find(r=>r.id===runId)
+  const unavailable = loading || layoutError || offline || !home
 
-  useEffect(() => {
-    const request = new AbortController()
-    async function load() {
-      try {
-        const response = await fetch(layoutUrl, { cache: 'no-store', signal: request.signal })
-        if (response.status === 404) { setLayoutStatus('示例户型'); return }
-        if (!response.ok) throw new Error()
-        setSavedLayout(await response.json())
-        setLayoutStatus('已保存的户型')
-      } catch {
-        if (!request.signal.aborted) setLayoutStatus('户型暂不可用 · 正在显示示例')
-      }
-    }
-    void load()
-    return () => request.abort()
-  }, [])
-
-  useEffect(() => {
+  useEffect(()=>{
+    setDocumentLanguage(language)
+    try { localStorage.setItem(languageKey,language) }
+    catch { setError(say('无法保存界面语言','Language preference could not be stored')) }
+  },[language])
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const response = await apiFetch(layoutUrl)
+      if (!response.ok && response.status !== 404) throw new Error()
+      const data = response.ok ? await response.json() : null
+      if (data && (!data.scene?.nodes || !data.bindings || data.version !== 1)) throw new Error()
+      setSaved(data)
+      setLayoutError(false)
+    } catch { setLayoutError(true) }
+    finally { setLoading(false) }
+  },[])
+  useEffect(()=>{load()},[load])
+  useEffect(()=>{
     if (!liveTime) return
     const update = () => setHour(timeOfDay())
     update()
-    const timer = setInterval(update, 15000)
+    const timer = setInterval(update,15000)
     return () => clearInterval(timer)
-  }, [liveTime])
-
-  useEffect(() => {
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setMotion(!preference.matches)
+  },[liveTime])
+  useEffect(()=>{
+    const pref = matchMedia('(prefers-reduced-motion: reduce)')
+    const update = ()=>setMotion(!pref.matches)
+    const escape = e=>{ if(e.key==='Escape') setFull(false) }
     update()
-    preference.addEventListener('change', update)
-    return () => preference.removeEventListener('change', update)
-  }, [])
-
-  useEffect(() => { localStorage.setItem(storageKey, JSON.stringify(local)) }, [local])
-  const plan = planGeometry(savedLayout || sample)
-  const pending = lamp.command?.status === 'pending'
-  const lampReady = lamp.link === 'connected' && Boolean(lamp.state) && !pending
-
-  useEffect(() => {
-    if (queuedLamp == null || !lampReady) return
-    setQueuedLamp(null)
-    if (lamp.state.value !== queuedLamp) lamp.requestPower(queuedLamp)
-  }, [queuedLamp, lampReady, lamp.state, lamp.requestPower])
-
-  function record(message, changes = {}) {
-    const entry = { id: crypto.randomUUID(), time: Date.now(), message }
-    setLocal((current) => {
-      const settings = { ...current.settings }
-      for (const [id, value] of Object.entries(changes)) settings[id] = { ...settings[id], ...value }
-      return { ...current, settings, log: [entry, ...current.log].slice(0, 50) }
-    })
+    pref.addEventListener('change',update)
+    window.addEventListener('keydown',escape)
+    return ()=>{pref.removeEventListener('change',update);window.removeEventListener('keydown',escape)}
+  },[])
+  function navigate(next,id='') {
+    setTab(next);setSelected(id);setSearch('');setCategory('');setError('')
+    window.scrollTo(0,0)
   }
-
   async function openEditor() {
-    if (savedLayout || layoutStatus !== '示例户型') { window.location.assign('/'); return }
     setSaving(true)
     try {
-      const response = await fetch(layoutUrl, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sample),
-      })
-      if (!response.ok) throw new Error()
+      if (!saved) {
+        const response = await apiFetch(layoutUrl,{method:'PUT',headers:{'Content-Type':'application/json','If-None-Match':'*'},body:JSON.stringify(sample)})
+        if (!response.ok && response.status!==412) throw new Error()
+      }
       window.location.assign('/')
-    } catch {
-      setLayoutStatus('示例保存失败，可打开空白编辑器')
-      setSaving(false)
-    }
+    } catch {setError(say('保存示例失败，请重试。','Could not save the sample. Try again.'));setSaving(false)}
   }
-
-  const customScenes = local.customScenes || []
-  const allScenes = [
-    ...Object.entries(scenes).map(([id, scene]) => ({ ...scene, id, name: t(sceneLabels[id]) })),
-    ...customScenes,
-  ]
-  function runScene(scene) {
-    const changesLamp = scene.lamp != null && lamp.state?.value !== scene.lamp
-    record(say(`已应用「${scene.name}」场景`, `Applied “${scene.name}”`), scene.changes)
-    if (scene.lamp != null && lamp.link === 'connected') setQueuedLamp(scene.lamp)
-    setActiveScene(scene.id)
-    setSceneNote(changesLamp && lamp.link !== 'connected' ? say(`「${scene.name}」已应用，落地灯暂不可用`, `Applied “${scene.name}” · floor lamp unavailable`) : say(`已切换到「${scene.name}」`, `Switched to “${scene.name}”`))
+  async function runScene(scene) {
+    setStarting(true);setError('')
+    try {
+      const result = await request('/api/scenes/'+scene.id+'/run',{method:'POST',body:{deviceIds:devices.map(d=>d.id)}})
+      setRunId(result.id)
+      await refresh()
+      return result
+    } finally { setStarting(false) }
   }
-
-  function saveScene(scene) {
-    setLocal((current) => ({
-      ...current,
-      customScenes: [...(current.customScenes || []).filter(({ id }) => id !== scene.id), scene],
-    }))
-    setSceneEditor(null)
-    setSceneNote(say(`已保存「${scene.name}」`, `Saved “${scene.name}”`))
+  const send = (id,key,value) => live.device(id).request(key,value)
+  function selectRoom(id) {setRoom(id);setSelected('')}
+  function focusDevice(device) {
+    setFull(false);setRoom(device.room);setSelected(device.id)
+    requestAnimationFrame(()=>{
+      const item = document.getElementById('device-'+device.id)
+      item?.focus({preventScroll:true})
+      item?.scrollIntoView({block:'nearest'})
+    })
   }
-
-  const displayDocument = savedLayout || sample
-  const boundLamp = plan.items.find((item) => displayDocument.bindings[item.id] === deviceId)
-  const curtainMounts = new Map(plan.sample ? devices.filter(({ type }) => type === 'Curtains')
-    .map((device) => [device.id, curtainMount(plan, device)]) : [])
-  const availableDevices = devices.filter((device) =>
-    device.type === 'Curtains' ? Boolean(curtainMounts.get(device.id)) :
-      plan.sample ? plan.rooms.some(({ id }) => id === device.room) : device.id === deviceId)
-  const controls = availableDevices.flatMap((device) => {
-    if (device.id === deviceId && !boundLamp) return []
-    const setting = { ...device, ...local.settings[device.id] }
-    const positions = {
-      tv: [4.70, 1.32, 1.49], outlet: [.4, .5, 3.05], presence: [2.48, 1.55, .16],
-      vacuum: [3.54, .42, 3.42], hood: [5.72, 1.84, .28], router: [.79, 1.24, 4.61],
-      'kitchen-light': [7, 1.32, 1.35], ac: [2.86, 1.69, 4.93],
-      'bed-light': plan.expanded ? [7.17, 1.03, 5.63] : [7.17, 1, 4.56],
-      'guest-light': [9.57, 1.26, 5.70], 'bath-light': [9.63, 1.42, 3.06],
-    }
-    const mount = curtainMounts.get(device.id)
-    const position = device.id === deviceId
-      ? [boundLamp.position[0], boundLamp.position[1] + boundLamp.asset.dimensions[1] + .22, boundLamp.position[2]]
-      : mount?.position ?? positions[device.id]
-    const active = device.id === deviceId ? !!lamp.state?.value : setting.on ?? (setting.opening > 0 || setting.occupied === true)
-    const status = device.id === deviceId && pending ? '确认中' : setting.type === 'Sensor' ? (setting.occupied ? '有人' : '无人') :
-      setting.type === 'Curtains' ? `${setting.opening}%` : device.id === deviceId && !lamp.state ? '待确认' : controlState(setting, active)
-    return [{ ...setting, name: describe(device), active, language, mount, status: t(status), position, yOffset: -.24, select: () => {
-      setRoom(device.room)
-      setSelectedDevice(device.id)
-    } }]
-  })
-  const visibleDevices = availableDevices.filter((device) => !room || room === device.room)
-  function controlState(device, active) {
-    if (device.type === 'Vacuum') return active ? '清扫中' : '已停靠'
-    if (device.type === 'Router') return active ? '在线' : '离线'
-    return active ? '开启' : '关闭'
-  }
-  const cards = (list) => list.map((device) => {
-    const setting = { ...device, ...local.settings[device.id] }
-    const isLamp = device.id === deviceId
-    const on = isLamp ? lamp.state?.value : setting.on
-    const status = isLamp && pending ? '等待确认' : isLamp && !lamp.state ? '等待设备状态' :
-      device.type === 'Sensor' ? (setting.occupied ? '检测到有人' : '未检测到人') : device.type === 'Curtains' ? say(`${setting.opening}% 开合`, `${setting.opening}% open`) : controlState(device, on)
-    function set(values, label) { record(`${describe(device)} · ${t(label)}`, { [device.id]: values }) }
-    return <article className="dash-device" data-selected={selectedDevice === device.id} key={device.id}>
-      <span className="dash-icon" aria-hidden="true">{types[device.type]}</span>
-      <div><strong>{describe(device)}</strong><small>{t(status)} · {describe(rooms.find((entry) => entry.id === device.room))}{isLamp ? '' : ` · ${t('模拟')}`}</small>
-        {isLamp && lamp.state && <small>{say('确认于', 'Confirmed at')} {new Date(lamp.state.updatedAt).toLocaleTimeString(language === 'en' ? 'en' : 'zh-CN')}</small>}
-        {device.type === 'Climate' && <div className="dash-climate">
-          <label>{t('模式')} <select value={setting.mode} onChange={(e) => set({ mode: e.target.value }, { Cool: '制冷', Heat: '制热', Fan: '送风' }[e.target.value])}>
-            <option value="Cool">{t('制冷')}</option><option value="Heat">{t('制热')}</option><option value="Fan">{t('送风')}</option>
-          </select></label>
-          <label>{t('目标温度')} <select value={setting.target} onChange={(e) => set({ target: Number(e.target.value) }, `${e.target.value} °C`)}>
-            {Array.from({ length: 15 }, (_, i) => i + 16).map((value) => <option key={value} value={value}>{value} °C</option>)}
-          </select></label>
-        </div>}
-        {device.type === 'Hood' && <div className="dash-climate"><label>{t('风速')} <select value={setting.speed}
-          onChange={(e) => set({ speed: Number(e.target.value) }, ['低速', '中速', '高速'][Number(e.target.value) - 1])}>
-          {['低速', '中速', '高速'].map((name, index) => <option key={name} value={index + 1}>{t(name)}</option>)}
-        </select></label></div>}
-        {device.type === 'Curtains' && <input aria-label={t('窗帘开度')} type="range" min="0" max="100" step="5" value={setting.opening}
-          onChange={(e) => set({ opening: Number(e.target.value) }, `${e.target.value}% 开合`)} />}
-      </div>
-      {device.type === 'Sensor' && <button className="dash-sensor" onClick={() => set({ occupied: !setting.occupied }, setting.occupied ? '模拟无人' : '模拟有人')}>
-        {t(setting.occupied ? '模拟离开' : '模拟进入')}
-      </button>}
-      {typeof device.on === 'boolean' && <button className="dash-switch" role="switch" aria-label={describe(device)} aria-checked={Boolean(on)}
-        disabled={isLamp && !lampReady} onClick={() => {
-          if (isLamp) { setQueuedLamp(null); lamp.requestPower(!on) }
-          else set({ on: !on }, on ? '关闭' : '开启')
-        }} />}
-    </article>
-  })
-
-  const sceneControls = controls.map((control) => ({
-    ...control,
-    panel: selectedDevice === control.id ? cards([control])[0] : null,
-    close: () => setSelectedDevice(null),
-  }))
-
+  const controls = devices.map(d=>({...d,yOffset:-.24,label:room===d.room||selected===d.id,
+    select:()=>focusDevice(d),status:[d.status,d.result].filter(Boolean).join(' · ')}))
+  const filters = <select aria-label={t('按房间筛选')} value={room} onChange={e=>selectRoom(e.target.value)}>
+    <option value="">{t('全屋')}</option>{plan.rooms.map(r=><option key={r.id} value={r.id}>{describe(r)}</option>)}
+  </select>
+  const visible = devices.filter(d=>(!room||room===d.room) && (!category||d.type===category) &&
+    (d.name+' '+roomName(d.room)+' '+d.id).toLowerCase().includes(search.trim().toLowerCase()))
+  const cards = visible.map(d=><DeviceCard key={d.id} device={d} roomName={roomName(d.room)}
+    history={id=>navigate('activity',id)} send={send} selected={selected===d.id}/>)
+  const stats = Object.values(home?.climate || {}).filter(c=>!c.offline)
+  const mean = key=>Math.round(stats.reduce((sum,c)=>sum+c[key],0)/stats.length*10)/10
+  const status = {pending:say('执行中','Running'),failed:say('执行失败','Failed'),succeeded:say('已完成','Completed'),
+    partial:say('部分完成','Partially applied'),skipped:say('已跳过','Skipped')}
+  const scenes = home?.scenes || []
+  const typeNames = {Light:'照明',Appliance:'环境设备',Climate:'空调',Curtains:'窗帘',TV:'电视',Sensor:'传感器',Vacuum:'扫地机器人',Hood:'油烟机',Outlet:'插座',Router:'路由器'}
   return <main className="dashboard">
     <header className="haven-header dash-header">
-      <HavenBrand language={language} />
-      <nav aria-label={t('控制台导航')}>{['总览', '设备', '场景与温控', '运行日志'].map((name) =>
-        <button key={name} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>{t(name)}</button>)}</nav>
+      <HavenBrand language={language}/>
+      <nav aria-label={t('控制台导航')}>{Object.entries(tabs).map(([id,name])=>
+        <button key={id} aria-current={tab===id?'page':undefined} onClick={()=>navigate(id)}>{name}</button>)}</nav>
       <div className="dash-header-controls">
-        <span className="haven-connection" data-connected={lamp.link === 'connected'}>{t(linkLabels[lamp.link])}</span>
-        <HavenLanguage language={language} onChange={(next) => { setLanguage(next); setSceneNote('') }} />
+        <span className="haven-connection" data-connected={live.link==='connected'}>{t(linkLabels[live.link])}</span>
+        <HavenLanguage language={language} onChange={setLanguage}/>
+        <button title={say('退出登录','Sign out')} aria-label={say('退出登录','Sign out')} onClick={async()=>{
+          try { await request('/api/session',{method:'DELETE'}); location.reload() }
+          catch(e) { setError(e.message) }
+        }}><LogOut size={18}/></button>
       </div>
     </header>
     <div className="dash-content">
       <section className="dash-hero">
-        <div><h1>{t('住宅控制台')}</h1>
-          <div className="dash-meta">
-            <span>{say(`${plan.rooms.filter(({ id }) => id !== 'hall').length} 个房间`, `${plan.rooms.filter(({ id }) => id !== 'hall').length} rooms`)}</span>
-            <span>{say(`${temperature} °C 模拟温度`, `${temperature} °C (simulated)`)}</span>
-            <span>{t('湿度 50%（模拟）')}</span>
-          </div>
-        </div>
-        <button className="dash-primary" disabled={saving} onClick={openEditor}>{t(saving ? '正在打开编辑器…' : '编辑户型 ↗')}</button>
+        <h1>{tab==='overview'?t('住宅控制台'):tabs[tab]}</h1>
+        {tab==='overview' && <div className="dash-meta">
+          <span>{say('模拟住宅','Simulated home')}</span>
+          {stats.length>0 && <span>{say('室内平均','Indoor average')} · {mean('temperature')} °C · {mean('humidity')}%</span>}
+        </div>}
+        <button className="dash-primary" disabled={saving||loading||layoutError} onClick={openEditor}>
+          <PencilLine size={16}/>{say('编辑户型','Edit floor plan')}
+        </button>
       </section>
-      {(tab === '总览' || tab === '场景与温控') && <section className="dash-scenes" aria-label={t('场景')}>
-        {allScenes.map((scene) => <div className="dash-scene-chip" key={scene.id}>
-          <button aria-pressed={activeScene === scene.id} onClick={() => runScene(scene)}>{scene.name}</button>
-          {customScenes.some(({ id }) => id === scene.id) && <button type="button" className="edit-scene"
-            aria-label={say(`编辑场景：${scene.name}`, `Edit scene: ${scene.name}`)} onClick={() => { setSceneEditor(scene); setSceneNote('') }}>{t('编辑')}</button>}
-        </div>)}
-        <button type="button" onClick={() => { setSceneEditor({}); setSceneNote('') }}>＋ {t('自定义场景')}</button>
-        <span role="status">{sceneNote}</span>
-      </section>}
-      {sceneEditor && <CustomScene key={sceneEditor.id || 'new'} scene={sceneEditor}
-        existingNames={allScenes.filter(({ id }) => id !== sceneEditor.id).map(({ name }) => name)}
-        devices={availableDevices} language={language} t={t} onSave={saveScene} onClose={() => setSceneEditor(null)} />}
-      {lamp.error && <p role="alert">{t('无法确认命令结果。')} <button onClick={lamp.checkCommandStatus}>{t('查询命令状态')}</button></p>}
-      {lamp.command && lamp.command.status !== 'pending' && lamp.command.status !== 'succeeded' && <p role="status">{t('落地灯命令')} · {t(statusLabels[lamp.command.status] || lamp.command.status)}</p>}
-      {tab === '总览' && <div className="dash-grid">
-        <section className="dash-panel dash-plan">
-          <header><div><h2>{t('户型图')}</h2><small>{t(layoutStatus)}</small></div><div className="dash-tools">
-            {['2D', '3D'].map((view) => <button key={view} aria-pressed={mode === view} onClick={() => setMode(view)}>{view}</button>)}
-            {mode === '3D' && <>
-              <button aria-pressed={fullWalls} onClick={() => setFullWalls(!fullWalls)}>{t(fullWalls ? '完整墙体' : '剖切墙体')}</button>
-              <button aria-pressed={showLabels} onClick={() => { setShowLabels(!showLabels); setSelectedDevice(null) }}>{say('设备标签', 'Device labels')}</button>
-            </>}
-            {mode === '2D' && <><button aria-label={t('缩小')} disabled={zoom <= 75} onClick={() => setZoom(zoom - 25)}>−</button>
-              <button aria-label={t('重置缩放')} onClick={() => setZoom(100)}>{zoom}%</button>
-              <button aria-label={t('放大')} disabled={zoom >= 175} onClick={() => setZoom(zoom + 25)}>+</button></>}
-          </div></header>
-          <div className="dash-daylight">
-            <label>{t('光影时间')} <input aria-label={t('光影时间')} type="range" min="0" max="23.75" step=".25" value={hour} disabled={liveTime}
-              onChange={(event) => setHour(Number(event.target.value))} /> <output>{timeLabel(hour)}</output></label>
-            <button type="button" onClick={() => { setLiveTime(false); setHour(14) }}>{t('白天')}</button>
-            <button type="button" onClick={() => { setLiveTime(false); setHour(21) }}>{t('夜晚')}</button>
-            <label><input type="checkbox" checked={liveTime} onChange={(event) => setLiveTime(event.target.checked)} /> {t('跟随系统时间')}</label>
-          </div>
-          <div className={`dash-map dash-map-${mode}`}><div style={mode === '2D' ? { width: `${zoom}%` } : undefined}>
-            <Plan plan={plan} mode={mode} room={room} selectRoom={(id) => { setRoom(id); setSelectedDevice(null) }} lampOn={lamp.state?.value} bindings={displayDocument.bindings} controls={sceneControls} {...{ hour, fullWalls, motion, language, t, showLabels }} />
-          </div></div>
-          <footer>{mode === '2D'
-            ? t('点击房间筛选设备，点击设备标记定位控制项。')
-            : showLabels
-              ? t('拖动旋转，滚动缩放。点击房间内的设备标签即可定位控制项。')
-              : say('拖动旋转，滚动缩放。', 'Drag to rotate, scroll to zoom.')}</footer>
+      {(offline||layoutError||error) && <div role="alert" className="dash-notice">{error||say('数据暂不可用，请重新加载。','Home data unavailable. Reload to continue.')}
+        <button onClick={()=>{setError('');refresh();load()}}>{say('重试','Retry')}</button></div>}
+      {unavailable ? <p role="status">{!offline&&!layoutError && t('正在加载户型')}</p> : tab==='overview' ? <>
+        <section className="dash-scenes" aria-label={t('场景')}>
+          {scenes.filter(s=>!s.room).map(s=>{
+            const Icon=sceneIcons[s.id]||SlidersHorizontal
+            return <button key={s.id} disabled={starting || run?.status==='pending'||!devices.length}
+              onClick={()=>runScene(s).catch(e=>setError(e.message))}><Icon size={16}/>{describe(s)}</button>
+          })}
+          <button onClick={()=>navigate('scenes')}>{say('房间预设','Room presets')} →</button>
+          {run && <span role="status" data-result={run.status}>{describe(run)} · {status[run.status]}
+            {run.actions.some(a=>a.status==='timed_out') && ' · '+t('命令超时')}</span>}
         </section>
-        <section className="dash-panel dash-list"><header><h2>{t('房间设备')}</h2><select aria-label={t('按房间筛选')} value={room} onChange={(e) => { setRoom(e.target.value); setSelectedDevice(null) }}>
-          <option value="">{t('全屋')}</option>{plan.rooms.map((r) => <option key={r.id} value={r.id}>{describe(r)}</option>)}
-        </select></header><div>{cards(visibleDevices)}</div></section>
-      </div>}
-      {tab === '设备' && <section className="dash-panel"><header><h2>{t('设备清单')}</h2></header><div>{cards(availableDevices)}</div></section>}
-      {tab === '场景与温控' && <section className="dash-panel"><header><h2>{t('温控模拟')}</h2></header><div className="dash-settings">
-        <label>{t('室内温度')} <input type="range" min="16" max="34" value={temperature} onChange={(e) => setTemperature(Number(e.target.value))} /> {temperature} °C</label>
-        {cards(devices.filter((entry) => entry.id === 'ac'))}
-      </div></section>}
-      {tab === '运行日志' && <section className="dash-panel"><header><h2>{t('运行日志')}</h2></header><ul className="dash-log">
-        {lamp.state && <li><time>{new Date(lamp.state.updatedAt).toLocaleString(language === 'en' ? 'en' : 'zh-CN')}</time> {say('落地灯已确认', 'Floor lamp confirmed') } {t(lamp.state.value ? '开启' : '关闭')}</li>}
-        {local.log.map((entry) => <li key={entry.id}><time>{new Date(entry.time).toLocaleString(language === 'en' ? 'en' : 'zh-CN')}</time> {entry.message}</li>)}
-        {!lamp.state && !local.log.length && <li>{t('暂无活动记录。')}</li>}
-      </ul></section>}
+        <div className="dash-grid">
+          <section className="dash-panel dash-plan" data-full={full}>
+            <header><div><h2>{t('户型图')}</h2><small>{saved?t('已保存的户型'):t('示例户型')}</small></div>
+              <div className="dash-tools">
+                {['2D','3D'].map(view=><button key={view} aria-pressed={mode===view} onClick={()=>setMode(view)}>{view}</button>)}
+                {mode==='3D'?<>
+                  <button aria-pressed={fullWalls} onClick={()=>setFullWalls(!fullWalls)}>{t(fullWalls?'完整墙体':'剖切墙体')}</button>
+                  <button aria-pressed={showLabels} onClick={()=>setShowLabels(!showLabels)}>{say('设备标签','Labels')}</button>
+                </>:<>
+                  <button disabled={zoom<=75} aria-label={t('缩小')} onClick={()=>setZoom(zoom-25)}>−</button>
+                  <button onClick={()=>setZoom(100)}>{zoom}%</button>
+                  <button disabled={zoom>=200} aria-label={t('放大')} onClick={()=>setZoom(zoom+25)}>+</button>
+                </>}
+                <button aria-expanded={lighting} onClick={()=>setLighting(!lighting)}><Sun size={16}/>{timeLabel(hour)}</button>
+                <button aria-label={say('适配视图','Fit view')} onClick={()=>{setFit(fit+1);setZoom(100)}}><Scan size={17}/></button>
+                <button aria-label={say('全屏','Fullscreen')} aria-pressed={full} onClick={()=>setFull(!full)}>{full?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button>
+              </div>
+            </header>
+            {lighting && <div className="dash-daylight">
+              <label>{t('光影时间')}<input type="range" min="0" max="23.75" step=".25" value={hour} disabled={liveTime} onChange={e=>setHour(+e.target.value)}/></label>
+              {[14,21].map(h=><button key={h} onClick={()=>{setLiveTime(false);setHour(h)}}>{t(h===14?'白天':'夜晚')}</button>)}
+              <label><input type="checkbox" checked={liveTime} onChange={e=>setLiveTime(e.target.checked)}/> {t('跟随系统时间')}</label>
+            </div>}
+            <div className={'dash-map dash-map-'+mode}><div style={mode==='2D'?{width:zoom+'%',height:zoom+'%'}:undefined}>
+              <Plan key={fit} {...{plan,mode,room,selectRoom,controls,hour,fullWalls,motion,language,t,showLabels}}
+                lampOn={controls.find(d=>d.id===deviceId)?.active} bindings={doc.bindings}/>
+            </div></div>
+            <footer>{mode==='2D'?t('点击房间筛选设备，点击设备标记定位控制项。'):say('拖动旋转，滚动缩放。选择房间可筛选设备。','Drag to orbit, scroll to zoom. Select a room to filter devices.')}</footer>
+          </section>
+          <section className="dash-panel dash-list"><header><h2>{t('房间设备')} · {visible.length}</h2>{filters}</header>
+            <div>{cards.length?cards:<p>{say('此处暂无设备','No devices here')}</p>}</div>
+          </section>
+        </div>
+      </> : tab==='devices' ? <section className="dash-panel">
+        <header><input type="search" aria-label={say('搜索设备','Search devices')} value={search} placeholder={say('搜索设备或房间','Search devices or rooms')} onChange={e=>setSearch(e.target.value)}/>
+          {filters}<select aria-label={say('类别','Category')} value={category} onChange={e=>setCategory(e.target.value)}>
+            <option value="">{say('所有类别','All categories')}</option>
+            {[...new Set(devices.map(d=>d.type))].map(type=><option key={type} value={type}>{say(typeNames[type]||type,type)}</option>)}
+          </select>
+          <button onClick={()=>{selectRoom('');setSearch('');setCategory('')}}>{say('重置','Reset')}</button>
+        </header>
+        <div className="device-directory">{cards.length?cards:<p>{say('没有匹配设备','No matching devices')}</p>}</div>
+      </section> : <Automation key={tab} {...{tab,language,room,home,refresh,devices,runScene,run,send,live}} selectedDevice={selected}/>}
     </div>
   </main>
 }

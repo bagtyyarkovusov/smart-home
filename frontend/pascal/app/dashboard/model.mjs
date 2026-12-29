@@ -1,5 +1,5 @@
 import { DoorNode, ItemNode, WallNode, WindowNode } from '@pascal-app/core'
-import { layoutDocument, startingScene, deviceId } from '../scene.mjs'
+import { layoutDocument, startingScene, deviceId, acDeviceId, findWallMount } from '../scene.mjs'
 import catalog from '../furniture-catalog.json' with { type: 'json' }
 
 export const rooms = [
@@ -35,7 +35,12 @@ export const devices = [
   { id: 'vacuum', room: 'living', name: '扫地机器人', english: 'Robot vacuum', type: 'Vacuum', on: false },
   { id: 'kitchen-light', room: 'kitchen', name: '厨房灯', english: 'Kitchen light', type: 'Light', on: true },
   { id: 'hood', room: 'kitchen', name: '油烟机', english: 'Range hood', type: 'Hood', on: false, speed: 2 },
-  { id: 'ac', room: 'study', name: '书房空调', english: 'Study AC', type: 'Climate', on: false, target: 24, mode: 'Cool' },
+  { id:'dehumidifier', room:'bath', type:'Appliance', name:'除湿机', english:'Dehumidifier' },
+  { id:'exhaust', room:'bath', type:'Appliance', name:'排气扇', english:'Exhaust fan' },
+  { id:'humidifier', room:'bedroom', type:'Appliance', name:'加湿器', english:'Humidifier' },
+  { id:'heater', room:'study', type:'Appliance', name:'暖风机', english:'Heater' },
+  { id:'fan', room:'kitchen', type:'Appliance', name:'通风扇', english:'Ventilation fan' },
+  { id: acDeviceId, room: 'study', name: '书房空调', english: 'Study AC', type: 'Climate', on: false, target: 24, mode: 'Cool' },
   { id: 'router', room: 'study', name: 'Wi-Fi 路由器', english: 'Wi-Fi router', type: 'Router', on: true },
   ...curtainDevices,
   { id: 'bed-light', room: 'bedroom', name: '主卧床头灯', english: 'Main bedside lamp', type: 'Light', on: false },
@@ -43,29 +48,32 @@ export const devices = [
   { id: 'bath-light', room: 'bath', name: '卫生间灯', english: 'Bathroom light', type: 'Light', on: false },
 ]
 
-function preset(lamp, tv, outlet, kitchen, ac, bedside, shade) {
-  return { lamp, changes: {
-    tv: { on: tv }, outlet: { on: outlet }, 'kitchen-light': { on: kitchen },
-    ac: { on: ac }, 'bed-light': { on: bedside }, 'guest-light': { on: false }, 'bath-light': { on: false },
-    hood: { on: false }, vacuum: { on: false }, shade: { opening: shade },
-    'shade-living': { opening: shade }, 'shade-study': { opening: shade }, 'shade-guest': { opening: shade },
-  } }
-}
-
-export const scenes = {
-  Home: preset(true, false, true, true, false, false, 70),
-  Away: preset(false, false, false, false, false, false, 0),
-  Sleep: preset(false, false, false, false, false, true, 0),
-  Focus: preset(false, false, false, true, true, false, 35),
-  Movie: preset(false, true, true, false, false, false, 10),
-}
-
 export function lightAt(hour) {
   const sun = Math.max(0, Math.sin((hour - 6) * Math.PI / 12))
   const warm = Math.max(0, 1 - sun * 1.8)
   const angle = (hour - 6) * Math.PI / 12
   return { sun, warm, angle }
 }
+
+export const demoAssets = [
+    ['demo-bed', '双人床', [1.68, 1.06, 2.18]],
+    ['demo-kitchen', '厨房橱柜', [2.46, 1.16, .66]],
+    ['demo-media-console', '电视柜', [1.7, .47, .46]],
+    ['demo-sofa', '三人布艺沙发', [2.46, .90, .94]],
+    ['demo-desk', '书桌', [1.54, 1.03, .68]],
+    ['demo-bookcase', '书柜', [1.205, 1.82, .34]],
+    ['demo-dining-table', '餐桌', [1.25, .79, .77]],
+    ['demo-chair', '靠背椅', [.49, .89, .50]],
+    ['demo-sideboard', '储物边柜', [1.28, .91, .38]],
+    ['demo-print', '装饰画', [.82, .58, .045]],
+    ['demo-poster', '书房海报', [.49, .64, .04]],
+    ['demo-basin', '浴室洗手台', [.88, 1.55, .51]],
+    ['demo-toilet', '坐便器', [.46, .77, .68]],
+    ['demo-shower', '淋浴区', [.92, 1.8, .94]],
+    ['demo-single-bed', '单人床', [1.03, .87, 1.98]],
+  ].map(([id, name, dimensions]) => ({
+    id, name, dimensions, category: 'furniture', thumbnail: '', src: `/models/${id}.glb`,
+  }))
 
 export function sampleLayout() {
   const segments = [
@@ -107,25 +115,6 @@ export function sampleLayout() {
       children: children.map(({ id }) => id),
     }), ...children]
   })
-  const demoAssets = [
-    ['demo-bed', '双人床', [1.68, 1.06, 2.18]],
-    ['demo-kitchen', '厨房橱柜', [2.46, 1.16, .66]],
-    ['demo-media-console', '电视柜', [1.7, .47, .46]],
-    ['demo-sofa', '三人布艺沙发', [2.46, .90, .94]],
-    ['demo-desk', '书桌', [1.54, 1.03, .68]],
-    ['demo-bookcase', '书柜', [1.205, 1.82, .34]],
-    ['demo-dining-table', '餐桌', [1.25, .79, .77]],
-    ['demo-chair', '靠背椅', [.49, .89, .50]],
-    ['demo-sideboard', '储物边柜', [1.28, .91, .38]],
-    ['demo-print', '装饰画', [.82, .58, .045]],
-    ['demo-poster', '书房海报', [.49, .64, .04]],
-    ['demo-basin', '浴室洗手台', [.88, 1.55, .51]],
-    ['demo-toilet', '坐便器', [.46, .77, .68]],
-    ['demo-shower', '淋浴区', [.92, 1.8, .94]],
-    ['demo-single-bed', '单人床', [1.03, .87, 1.98]],
-  ].map(([id, name, dimensions]) => ({
-    id, name, dimensions, category: 'furniture', thumbnail: '', src: `/models/${id}.glb`,
-  }))
   const furniture = [
     ['rug', 2.48, 1.62, Math.PI / 2], ['demo-sofa', 1.07, 1.53, Math.PI / 2],
     ['coffee-table', 2.32, 1.53, Math.PI / 2],
@@ -153,7 +142,13 @@ export function sampleLayout() {
   })
   const scene = startingScene([...walls.filter((node) => node.type === 'wall'), ...furniture])
   for (const node of walls) scene.nodes[node.id] = node
-  return layoutDocument(scene, { item_dashboard_lamp: deviceId })
+  scene.nodes.level_demo.metadata.havenVersion = 2
+  const asset = catalog.find(entry => entry.id === 'wall-ac')
+  const mount = findWallMount(scene.nodes, 'level_demo', asset, 2.9, 4.96)
+  const ac = ItemNode.parse({id:'item_dashboard_ac', asset, name:asset.name, ...mount})
+  scene.nodes[ac.id] = ac
+  scene.nodes[ac.parentId].children.push(ac.id)
+  return layoutDocument(scene, { item_dashboard_lamp: deviceId, [ac.id]: acDeviceId })
 }
 
 export function planGeometry(document) {
@@ -167,9 +162,12 @@ export function planGeometry(document) {
     openings.push(node)
     openingsByWall.set(wallId, openings)
   }
-  const items = nodes.filter(({ type }) => type === 'item')
-  const sample = Boolean(document.scene.nodes.wall_dashboard_0)
-  const expanded = Boolean(document.scene.nodes.wall_dashboard_19)
+  const items = nodes.filter(n => n.type === 'item' && n.asset?.id !== 'wall-ac')
+  // Older Haven documents predate the version marker. Look for the family of
+  // sample nodes rather than using the presence of one editable wall.
+  const version = document.scene.nodes.level_demo?.metadata?.havenVersion
+  const sample = Boolean(version) || nodes.some(n => n.id.startsWith('wall_dashboard_'))
+  const expanded = version >= 2 || nodes.some(n => /^wall_dashboard_1[5-9]$/.test(n.id))
   const legacyRooms = rooms.filter(({ id }) => ['living', 'kitchen', 'study', 'bedroom'].includes(id))
     .map((room) => room.id === 'bedroom' ? { ...room, z: 4 } : room)
   const points = [...walls.flatMap(({ start, end }) => [start, end]), ...items.map(({ position }) => [position[0], position[2]])]

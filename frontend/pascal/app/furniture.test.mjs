@@ -66,3 +66,9 @@ test('catalog search trims and folds names and category labels and combines filt
   assert.deepEqual(filterFurniture('chair', 'Lighting', templates), [])
   assert.deepEqual(filterFurniture(' lighting ', '', templates), [lamp])
 })
+
+test('the catalog keeps translated matches available under the same category', () => {
+  assert.deepEqual(filterFurniture(' 落地灯 ', 'Lighting').map(({ id }) => id), ['floor-lamp'])
+  assert.deepEqual(filterFurniture('温控').map(({ id }) => id), ['wall-ac'])
+  assert.deepEqual(filterFurniture('空调', 'Lighting'), [])
+})
