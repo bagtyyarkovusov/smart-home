@@ -5,7 +5,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from app.activity import command_event
+from app.activity import actor, command_event
 from app.device_config import DEVICES
 from app.domain import (
     CapabilityValue,
@@ -97,6 +97,9 @@ class SqliteStore:
                 """
             )
             connection.executescript("""
+                CREATE TABLE IF NOT EXISTS command_actors (
+                    request_id TEXT PRIMARY KEY, username TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS activity (
                     seq INTEGER PRIMARY KEY, device_id TEXT NOT NULL,
                     entry TEXT NOT NULL
@@ -269,6 +272,9 @@ class SqliteStore:
                     deadline_epoch,
                 ),
             )
+            connection.execute(
+                "INSERT INTO command_actors VALUES (?,?)", (request_id, actor.get())
+            )
             command = CommandRecord(
                 request_id=request_id,
                 device_id=device_id,
@@ -435,9 +441,13 @@ class SqliteStore:
             command.value,
             status,
         )
-        SqliteStore._insert_event(
-            connection, command_event(terminal, previous, confirmed_at)
-        )
+        entry = command_event(terminal, previous, confirmed_at)
+        owner = connection.execute(
+            "SELECT username FROM command_actors WHERE request_id=?",
+            (command.request_id,),
+        ).fetchone()
+        entry["actor"] = owner[0] if owner else "system"
+        SqliteStore._insert_event(connection, entry)
 
     @staticmethod
     def _insert_event(connection, entry: dict) -> None:
