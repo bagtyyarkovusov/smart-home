@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.requests import HTTPConnection
 
 from app.activity import actor
+from app.guests import GUEST_PREFIX, GuestBook
 
 ORIGIN = os.getenv("SMART_HOME_ORIGIN", "http://127.0.0.1:3160")
 COOKIE = os.getenv("SMART_HOME_COOKIE", "haven")
@@ -72,6 +73,7 @@ def install_sessions(app: FastAPI, store, *, fixture=False):
         seeds[name] = (salt, digest(value, salt))
     tokens = {}
     failures = deque()
+    guests = GuestBook(app, store, demo=demo, enabled=bool(seeds))
 
     def connect():
         return sqlite3.connect(store.database_path)
@@ -87,7 +89,9 @@ def install_sessions(app: FastAPI, store, *, fixture=False):
         token = client.cookies.get(COOKIE)
         entry = tokens.get(token)
         if entry and entry[1] > monotonic():
-            return entry[0]
+            grant = entry[0].get("grant")
+            if grant is None or grant.valid:
+                return entry[0]
         tokens.pop(token, None)
         return None
 
@@ -96,7 +100,8 @@ def install_sessions(app: FastAPI, store, *, fixture=False):
             "authenticated": bool(user),
             "required": not anonymous,
             "demo": demo,
-            **(user or {}),
+            **{key: value for key, value in (user or {}).items() if key != "grant"},
+            **({"guest": user["grant"].view()} if user and "grant" in user else {}),
         }
 
     @app.get("/health")
@@ -115,8 +120,12 @@ def install_sessions(app: FastAPI, store, *, fixture=False):
         if len(failures) >= 10:
             raise HTTPException(429, "Try again in one minute.")
         name = body.username.strip().lower()
+        secret = body.password.get_secret_value()
+        grant = (
+            guests.authenticate(name, secret) if name.startswith(GUEST_PREFIX) else None
+        )
         record = seeds.get(name)
-        if not record and seeds:
+        if not record and seeds and not name.startswith(GUEST_PREFIX):
             with closing(connect()) as db:
                 record = db.execute(
                     "SELECT salt, verifier FROM residents "
@@ -124,16 +133,16 @@ def install_sessions(app: FastAPI, store, *, fixture=False):
                     (demo, name),
                 ).fetchone()
         salt, expected = record or (bytes(16), bytes(64))
-        valid = secrets.compare_digest(
-            digest(body.password.get_secret_value(), salt), expected
-        )
-        if not record or not valid:
+        valid = secrets.compare_digest(digest(secret, salt), expected)
+        if not grant and (not record or not valid):
             failures.append(now)
             raise HTTPException(401, "Incorrect credentials.")
         for key, (_, expiry) in list(tokens.items()):
             if expiry <= now:
                 del tokens[key]
         user = {"username": name, "role": "admin" if name == "admin" else "resident"}
+        if grant:
+            user = {"username": name, "role": "guest", "grant": grant}
         tokens.pop(request.cookies.get(COOKIE), None)
         token = secrets.token_urlsafe(32)
         tokens[token] = user, now + LIFETIME
@@ -226,19 +235,26 @@ def install_sessions(app: FastAPI, store, *, fixture=False):
             if not user:
                 return JSONResponse({"detail": "Sign in required"}, 401)
             restricted = (
-                path.startswith(("/api/users", "/api/ai/"))
-                or path.rstrip("/").endswith("/history")
+                path.startswith(("/api/users", "/api/ai/", "/api/guests"))
+                or (user["role"] != "guest" and path.rstrip("/").endswith("/history"))
                 or (write and path.startswith("/api/layouts/"))
             )
             if user["role"] != "admin" and restricted:
                 return JSONResponse({"detail": "Administrator required"}, 403)
+        grant = user.get("grant") if user else None
+        if grant and path != "/api/session" and not grant.allows(request.method, path):
+            return JSONResponse({"detail": "Guest action outside granted access"}, 403)
         request.state.account = user
+        # Asynchronous operations revalidate just before admitting device actions.
+        request.state.session_active = lambda: principal(request) is not None
         actor_token = actor.set(user["username"]) if user else None
         try:
             response = await call_next(request)
         finally:
             if actor_token is not None:
                 actor.reset(actor_token)
+        if grant and path != "/api/session" and not principal(request):
+            return JSONResponse({"detail": "Sign in required"}, 401)
         response.headers["Cache-Control"] = "no-store"
         return response
 

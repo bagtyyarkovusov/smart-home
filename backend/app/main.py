@@ -1,9 +1,10 @@
 import os
 import sqlite3
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from anyio import CancelScope, create_task_group
+from anyio import CancelScope, create_task_group, move_on_after
 from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,6 +25,7 @@ from app.device import SimulatedDevice
 from app.device_config import DEVICE_ROOM, DEVICES
 from app.domain import CommandIntent
 from app.energy import add_energy_routes
+from app.guests import guest_snapshot, public_state
 from app.home import add_home_routes
 from app.insights import LocalLogs, LogProvider
 from app.models import LayoutDocument, ManualCommandRequest, PascalLayoutDocument
@@ -116,6 +118,8 @@ def create_app(
                 "/api/scenes/",
                 "/api/ai/",
                 "/api/users",
+                "/api/guests",
+                "/api/comfort",
                 "/api/session",
                 "/api/energy",
             )
@@ -223,8 +227,12 @@ def create_app(
 
     @application.get("/api/devices/{device_id}/state", response_model=None)
     def get_device_state(
-        device_id: str, all_capabilities: bool = Query(False, alias="all")
+        device_id: str,
+        request: Request,
+        all_capabilities: bool = Query(False, alias="all"),
     ) -> dict[str, object] | JSONResponse:
+        if account(request).get("grant"):
+            return guest_snapshot(device_snapshot(device_id))
         if (device_id != "lamp-7" or all_capabilities) and device_id in DEVICES:
             return device_snapshot(device_id)
         state = store.get_device_state(device_id)
@@ -246,6 +254,12 @@ def create_app(
         command_request: ManualCommandRequest,
         request: Request,
     ) -> dict[str, object] | JSONResponse:
+        grant = account(request).get("grant")
+        if grant:
+            if not request.state.session_active():
+                return JSONResponse({"detail": "Sign in required"}, 401)
+            if command_request.capability not in DEVICES[device_id]:
+                return JSONResponse({"detail": "Unsupported guest action"}, 403)
         if (
             command_request.capability == "occupied"
             and account(request)["role"] != "admin"
@@ -324,9 +338,17 @@ def create_app(
         )
 
     @application.get("/api/devices/{device_id}/commands/{request_id:request_id}")
-    def get_command(device_id: str, request_id: str) -> JSONResponse:
+    def get_command(device_id: str, request_id: str, request: Request) -> JSONResponse:
+        user = account(request)
         command = store.get_command(request_id)
-        if command is None or command.device_id != device_id:
+        if (
+            command is None
+            or command.device_id != device_id
+            or (
+                user.get("grant")
+                and store.command_actor(request_id) != user["username"]
+            )
+        ):
             return JSONResponse(
                 status_code=404,
                 content={
@@ -340,24 +362,46 @@ def create_app(
 
     @application.websocket("/api/ws")
     async def websocket_endpoint(websocket: WebSocket) -> None:
-        if (
-            not valid_session(websocket)
-            or websocket.headers.get("origin", ORIGIN) != ORIGIN
-        ):
+        user = valid_session(websocket)
+        if not user or websocket.headers.get("origin", ORIGIN) != ORIGIN:
             await websocket.close(code=1008)
             return
         await websocket.accept()
         queue = await events.subscribe()
+        grant = user.get("grant")
         all_devices = websocket.query_params.get("devices") == "all"
 
+        async def watch_guest(cancel_scope: CancelScope) -> None:
+            while valid_session(websocket):
+                with move_on_after(max(0, min(0.5, grant.expires - time.time()))):
+                    await grant.revoked.wait()
+            cancel_scope.cancel()
+
         async def send_events(cancel_scope: CancelScope) -> None:
+            revision = 0
             while True:
                 event = await queue.get()
                 if not valid_session(websocket):
-                    await websocket.close(code=1008)
                     cancel_scope.cancel()
                     return
-                if not all_devices and (
+                if grant:
+                    command = event.get("command", {})
+                    state = event.get("state")
+                    if command.get("deviceId") not in grant.devices:
+                        continue
+                    own = store.command_actor(command["requestId"]) == grant.username
+                    if not own and not state:
+                        continue
+                    revision += 1
+                    event = {
+                        "type": event["type"] if own else "state",
+                        "revision": revision,
+                    }
+                    if state:
+                        event["state"] = dict(public_state(state), revision=revision)
+                    if own:
+                        event["command"] = command
+                elif not all_devices and (
                     event.get("command", {}).get("deviceId") != "lamp-7"
                     or event.get("command", {}).get("capability") != "power"
                 ):
@@ -376,26 +420,41 @@ def create_app(
                     return
 
         try:
-            state = store.get_device_state("lamp-7")
-            if state is None:
-                await websocket.close(code=1011)
-                return
-
-            snapshot = {
-                "type": "snapshot",
-                "revision": store.get_stream_revision(),
-                "state": state.as_dict(),
-            }
-            if all_devices:
-                snapshot["devices"] = {
-                    device_id: device_snapshot(device_id) for device_id in DEVICES
+            if grant:
+                snapshot = {
+                    "type": "snapshot",
+                    "revision": 0,
+                    "scoped": True,
+                    "devices": {
+                        device_id: guest_snapshot(device_snapshot(device_id))
+                        for device_id in sorted(grant.devices)
+                    },
                 }
-            await websocket.send_json(snapshot)
-            async with create_task_group() as tasks:
-                tasks.start_soon(send_events, tasks.cancel_scope)
-                while (await websocket.receive())["type"] != "websocket.disconnect":
-                    pass
-                tasks.cancel_scope.cancel()
+            else:
+                state = store.get_device_state("lamp-7")
+                if state is None:
+                    await websocket.close(code=1011)
+                    return
+                snapshot = {
+                    "type": "snapshot",
+                    "revision": store.get_stream_revision(),
+                    "state": state.as_dict(),
+                }
+                if all_devices:
+                    snapshot["devices"] = {
+                        device_id: device_snapshot(device_id) for device_id in DEVICES
+                    }
+            if valid_session(websocket):
+                await websocket.send_json(snapshot)
+                async with create_task_group() as tasks:
+                    tasks.start_soon(send_events, tasks.cancel_scope)
+                    if grant:
+                        tasks.start_soon(watch_guest, tasks.cancel_scope)
+                    while (await websocket.receive())["type"] != "websocket.disconnect":
+                        pass
+                    tasks.cancel_scope.cancel()
+            if not valid_session(websocket):
+                await websocket.close(code=1008)
         except WebSocketDisconnect:
             pass
         finally:

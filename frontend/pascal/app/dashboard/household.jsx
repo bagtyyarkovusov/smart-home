@@ -1,6 +1,7 @@
 import {useState,useEffect} from 'react'
 import {UserRound, ShieldCheck} from 'lucide-react'
 import {request} from '../client.mjs'
+import GuestGrants from './guest-grants'
 
 export function Household({say,devices,home,energy}) {
   const [users,setUsers]=useState([])
@@ -45,6 +46,7 @@ export function Household({say,devices,home,energy}) {
       {error&&<p role="alert">{error}<button onClick={()=>load()}>{say('重试','Retry')}</button></p>}
       {notice&&<p role="status">{notice}</p>}
     </section>
+    <GuestGrants say={say}/>
     <section className="dash-panel"><header><h2>{say('系统状态','System health')}</h2></header>
       <dl>{[[say('已报告设备','Reporting devices'),devices.filter(d=>d.latest).length+' / '+devices.length],
         [say('离线传感器','Offline sensors'),Object.values(home.climate).filter(c=>c.offline).length],

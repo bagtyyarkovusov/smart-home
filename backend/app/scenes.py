@@ -426,6 +426,7 @@ class SceneStrategy:
         *,
         restoring=False,
         scheduled=False,
+        authorize=None,
     ):
         if self.task and not self.task.done():
             raise ValueError("A scene is already running")
@@ -457,7 +458,7 @@ class SceneStrategy:
             self._complete(run)
         else:
             self._persist(run)
-            self.task = asyncio.create_task(self._execute(run))
+            self.task = asyncio.create_task(self._execute(run, authorize))
         return run
 
     def take_over(self, device: str) -> None:
@@ -468,7 +469,7 @@ class SceneStrategy:
             if action["status"] == "waiting" and action["deviceId"] == device:
                 action["status"] = "skipped"
 
-    async def _execute(self, run):
+    async def _execute(self, run, authorize=None):
         try:
             for action in run["actions"]:
                 if action["status"] == "skipped":
@@ -478,6 +479,9 @@ class SceneStrategy:
                         break
                     await asyncio.sleep(0.1)
                 if action["status"] == "skipped":
+                    continue
+                if authorize is not None and not authorize():
+                    action["status"] = "rejected"
                     continue
                 device = action["deviceId"]
                 action["previous"] = self._value(device, action["capability"])
