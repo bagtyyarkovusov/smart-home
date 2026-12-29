@@ -49,11 +49,17 @@ def sim(tmp_path):
     def snapshot(device):
         return {"states": [{"capability": "power", "value": device == "heater"}]}
 
+    scenes = []
+
+    def run_scene(name, owner):
+        scenes.append((name, owner))
+        return {"status": "pending"}
+
     add_energy_routes(
         app,
         store,
         snapshot,
-        lambda name, owner: {"status": "pending"},
+        run_scene,
         clock=lambda: now,
     )
     with TestClient(app) as client:
@@ -63,6 +69,7 @@ def sim(tmp_path):
             now += seconds
             return client.post(URL, json=patch) if patch else client.get(URL)
 
+        post.scenes = scenes
         yield post
 
 
@@ -70,9 +77,25 @@ def test_charging_and_door_interlocks(sim):
     assert sim(vehicle="depart").status_code == 409
     assert sim(door="open", enabled=True).json()["evKW"] == 7
     assert sim(4, vehicle="depart").status_code == 409
-    assert not sim(enabled=False, vehicle="depart").json()["garage"]["parked"]
+    leaving = sim(enabled=False, vehicle="depart").json()["garage"]
+    assert leaving["vehiclePhase"] == "reversing"
+    assert not leaving["parked"]
     assert sim(enabled=True).status_code == 409
-    assert sim(vehicle="arrive", comingHome=True).json()["arrival"] == "pending"
+    assert sim(1, door="close").status_code == 409
+    assert sim(3.5).json()["garage"]["vehiclePhase"] == "pulling-away"
+    assert sim(3).json()["garage"]["vehiclePhase"] == "away"
+    arriving = sim(vehicle="arrive", comingHome=True).json()["garage"]
+    assert arriving["vehiclePhase"] == "arriving"
+    assert not arriving["parked"]
+    assert sim(1, vehicle="arrive").status_code == 409
+    assert sim(vehicle="depart").status_code == 409
+    assert sim(door="close").status_code == 409
+    assert sim(enabled=True).status_code == 409
+    assert sim.scenes == []
+    assert sim(11).json()["garage"]["parked"]
+    assert len(sim.scenes) == 1
+    assert sim(2).json()["garage"]["parked"]
+    assert len(sim.scenes) == 1
     assert sim(door="close").json()["garage"]["motion"] == -1
     assert sim(1, obstructed=True).json()["garage"]["motion"] == 1
     assert sim(door="close").status_code == 409
@@ -88,6 +111,9 @@ def test_hourly_costs_charge_limits_and_overnight_window(sim):
         ]
         == 0
     )
+    paused = sim().json()
+    assert paused["garage"]["connected"]
+    assert not paused["garage"]["charging"]
     night = sim(2).json()
     assert night["evKW"] == 7
     assert night["watts"]["heater"] == 1800

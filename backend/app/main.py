@@ -86,7 +86,12 @@ def create_app(
             await commands.recover_pending()
             scenes.recover()
             climate.start()
-            yield
+            async with create_task_group() as tasks:
+                tasks.start_soon(advance_travelling_vehicle)
+                try:
+                    yield
+                finally:
+                    tasks.cancel_scope.cancel()
         finally:
             await climate.stop()
             await scenes.stop()
@@ -408,7 +413,7 @@ def create_app(
             raise ValueError("Sensor simulation requires an administrator")
         return scenes.start(scene, None, owner)
 
-    add_energy_routes(
+    advance_travelling_vehicle = add_energy_routes(
         application,
         store,
         device_snapshot,
