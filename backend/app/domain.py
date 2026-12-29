@@ -2,12 +2,14 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+type CapabilityValue = bool | str | int
+
 
 @dataclass(frozen=True)
 class DeviceState:
     device_id: str
     capability: str
-    value: bool
+    value: CapabilityValue
     updated_at: str
     revision: int
 
@@ -32,7 +34,7 @@ class CommandStatus(StrEnum):
 class CommandIntent:
     request_id: str
     capability: str
-    value: bool
+    value: CapabilityValue
 
 
 @dataclass(frozen=True)
@@ -40,7 +42,7 @@ class CommandPlan:
     device_id: str
     request_id: str
     capability: str
-    value: bool
+    value: CapabilityValue
 
 
 @dataclass(frozen=True)
@@ -48,7 +50,7 @@ class CommandRecord:
     request_id: str
     device_id: str
     capability: str
-    value: bool
+    value: CapabilityValue
     status: CommandStatus
 
     def as_dict(self) -> dict[str, Any]:

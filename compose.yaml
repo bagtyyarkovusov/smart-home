@@ -1,0 +1,30 @@
+services:
+  api:
+    build:
+      context: .
+      target: api
+    ports: ["127.0.0.1:8160:8160"]
+    environment:
+      SMART_HOME_PASSWORD: ${SMART_HOME_PASSWORD:?Choose a local household password}
+      SMART_HOME_SIMULATOR_MODE: ${SMART_HOME_SIMULATOR_MODE:-success}
+    volumes: [haven:/data]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8160/health',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  web:
+    build:
+      context: .
+      target: web
+    ports: ["127.0.0.1:3160:3160"]
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  haven: {}
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${HAVEN_SUBNET:-10.214.15.0/28}

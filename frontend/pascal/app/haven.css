@@ -29,3 +29,11 @@
 }
 .haven-connection[data-connected=true]::before { background:#70e3bb; }
 .haven-header :is(button,a):focus-visible { outline:2px solid var(--haven-mint); outline-offset:3px; }
+.haven-access { display:grid; place-items:center; background:#e2f1ed; position:fixed; inset:0; z-index:10000; color:var(--haven-ink); }
+.haven-access form { background:white; width:min(420px,95vw); border-radius:18px; overflow:hidden; box-shadow:0 18px 64px #17383921; }
+.haven-access .haven-header { padding:22px; }
+.haven-access section { padding:30px; display:grid; gap:20px; }
+.haven-access h1 { font-weight:700; font-size:26px; }
+.haven-access input { display:block; width:100%; border:1px solid #95b5b1; border-radius:8px; padding:10px; margin-top:6px; }
+.haven-access section button { padding:10px; background:var(--haven-accent); color:white; border-radius:8px; cursor:pointer; }
+.haven-access [role=alert] { color:#92381b; }

@@ -1,16 +1,29 @@
+import hashlib
 import json
 import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
 
+from app.activity import command_event
+from app.device_config import DEVICES
 from app.domain import (
+    CapabilityValue,
     CommandAcceptance,
     CommandOutcome,
     CommandRecord,
     CommandStatus,
     DeviceState,
 )
+
+
+class LayoutConflict(Exception):
+    """The save was based on a different document."""
+
+
+def layout_tag(document):
+    data = json.dumps(document, sort_keys=True, separators=(",", ":")).encode()
+    return '"' + hashlib.sha256(data).hexdigest() + '"'
 
 
 class SqliteStore:
@@ -83,20 +96,34 @@ class SqliteStore:
                 )
                 """
             )
-            connection.execute(
-                """
-                INSERT OR IGNORE INTO device_states
-                    (device_id, capability, value_json, updated_at, revision)
-                VALUES ('lamp-7', 'power', 'false', '2026-11-24T08:00:00.000Z', 0)
-                """
-            )
-            connection.execute(
-                """
-                INSERT OR IGNORE INTO device_capabilities
-                    (device_id, capability, value_type, writable)
-                VALUES ('lamp-7', 'power', 'boolean', 1)
-                """
-            )
+            connection.executescript("""
+                CREATE TABLE IF NOT EXISTS activity (
+                    seq INTEGER PRIMARY KEY, device_id TEXT NOT NULL,
+                    entry TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS by_device ON activity (device_id, seq);
+                CREATE TABLE IF NOT EXISTS policies (
+                    name TEXT PRIMARY KEY, document TEXT NOT NULL
+                );
+            """)
+            for device_id, capabilities in DEVICES.items():
+                for key, capability in capabilities.items():
+                    connection.execute(
+                        """
+                        INSERT OR IGNORE INTO device_states
+                            (device_id, capability, value_json, updated_at, revision)
+                        VALUES (?, ?, ?, '2026-11-24T08:00:00.000Z', 0)
+                        """,
+                        (device_id, key, json.dumps(capability.initial)),
+                    )
+                    connection.execute(
+                        """
+                        INSERT OR IGNORE INTO device_capabilities
+                            (device_id, capability, value_type, writable)
+                        VALUES (?, ?, ?, 1)
+                        """,
+                        (device_id, key, capability.value_type),
+                    )
             connection.execute(
                 """
                 INSERT OR IGNORE INTO streams (stream_id, revision)
@@ -112,9 +139,24 @@ class SqliteStore:
             ).fetchone()
         return None if row is None else json.loads(row["document"])
 
-    def save(self, layout_id: str, document: dict[str, Any]) -> None:
+    def save(
+        self,
+        layout_id: str,
+        document: dict[str, Any],
+        *,
+        expected: str | None = None,
+        create: bool = False,
+    ) -> None:
         serialized = json.dumps(document, ensure_ascii=False, separators=(",", ":"))
         with self._connect() as connection:
+            if create or expected is not None:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT document FROM layouts WHERE layout_id = ?", (layout_id,)
+                ).fetchone()
+                tag = layout_tag(json.loads(row["document"])) if row else None
+                if (create and row) or (expected is not None and expected != tag):
+                    raise LayoutConflict
             connection.execute(
                 """
                 INSERT INTO layouts (layout_id, document)
@@ -125,34 +167,48 @@ class SqliteStore:
             )
 
     def get_device_state(self, device_id: str) -> DeviceState | None:
+        return next(
+            (
+                state
+                for state in self.get_device_states(device_id)
+                if state.capability == "power"
+            ),
+            None,
+        )
+
+    def get_device_states(self, device_id: str) -> list[DeviceState]:
         with self._connect() as connection:
-            row = connection.execute(
+            rows = connection.execute(
                 """
                 SELECT device_id, capability, value_json, updated_at, revision
                 FROM device_states
-                WHERE device_id = ? AND capability = 'power'
+                WHERE device_id = ?
+                ORDER BY capability
                 """,
                 (device_id,),
-            ).fetchone()
-        if row is None:
-            return None
-        return DeviceState(
-            device_id=row["device_id"],
-            capability=row["capability"],
-            value=bool(json.loads(row["value_json"])),
-            updated_at=row["updated_at"],
-            revision=row["revision"],
-        )
+            ).fetchall()
+        return [
+            DeviceState(
+                device_id=row["device_id"],
+                capability=row["capability"],
+                value=json.loads(row["value_json"]),
+                updated_at=row["updated_at"],
+                revision=row["revision"],
+            )
+            for row in rows
+        ]
 
-    def has_writable_power(self, device_id: str) -> bool:
+    def has_writable_capability(
+        self, device_id: str, capability: str, value_type: str
+    ) -> bool:
         with self._connect() as connection:
             row = connection.execute(
                 """
                 SELECT writable
                 FROM device_capabilities
-                WHERE device_id = ? AND capability = 'power' AND value_type = 'boolean'
+                WHERE device_id = ? AND capability = ? AND value_type = ?
                 """,
-                (device_id,),
+                (device_id, capability, value_type),
             ).fetchone()
         return row is not None and bool(row["writable"])
 
@@ -171,7 +227,7 @@ class SqliteStore:
         device_id: str,
         request_id: str,
         capability: str,
-        value: bool,
+        value: CapabilityValue,
         deadline_epoch: float,
     ) -> CommandAcceptance:
         with self._write_lock, self._connect() as connection:
@@ -189,6 +245,7 @@ class SqliteStore:
                 if (
                     existing.device_id != device_id
                     or existing.capability != capability
+                    or type(existing.value) is not type(value)
                     or existing.value != value
                 ):
                     raise ValueError("request_id_conflict")
@@ -263,6 +320,9 @@ class SqliteStore:
                     CommandStatus.PENDING.value,
                 ),
             )
+            self._record_command(
+                connection, command, CommandStatus.SUCCEEDED, updated_at
+            )
             updated = connection.execute(
                 """
                     UPDATE device_states
@@ -317,6 +377,14 @@ class SqliteStore:
             )
 
     def commit_timed_out(self, request_id: str) -> CommandOutcome | None:
+        return self._commit_failure(request_id, CommandStatus.TIMED_OUT)
+
+    def commit_rejected(self, request_id: str) -> CommandOutcome | None:
+        return self._commit_failure(request_id, CommandStatus.REJECTED)
+
+    def _commit_failure(
+        self, request_id: str, status: CommandStatus
+    ) -> CommandOutcome | None:
         with self._write_lock, self._connect(timeout=0) as connection:
             connection.execute("BEGIN IMMEDIATE")
             pending = self._get_pending_command(connection, request_id)
@@ -332,25 +400,80 @@ class SqliteStore:
                     WHERE request_id = ? AND status = ?
                     """,
                 (
-                    CommandStatus.TIMED_OUT.value,
+                    status.value,
                     request_id,
                     CommandStatus.PENDING.value,
                 ),
             )
-            timed_out = CommandRecord(
+            self._record_command(connection, command, status)
+            failed = CommandRecord(
                 request_id=command.request_id,
                 device_id=command.device_id,
                 capability=command.capability,
                 value=command.value,
-                status=CommandStatus.TIMED_OUT,
+                status=status,
             )
             return CommandOutcome(
                 {
-                    "type": "command.timed_out",
+                    "type": f"command.{status.value}",
                     "revision": revision,
-                    "command": timed_out.as_dict(),
+                    "command": failed.as_dict(),
                 }
             )
+
+    @staticmethod
+    def _record_command(connection, command, status, confirmed_at=None):
+        row = connection.execute(
+            "SELECT value_json FROM device_states WHERE device_id=? AND capability=?",
+            (command.device_id, command.capability),
+        ).fetchone()
+        previous = json.loads(row[0]) if row else None
+        terminal = CommandRecord(
+            command.request_id,
+            command.device_id,
+            command.capability,
+            command.value,
+            status,
+        )
+        SqliteStore._insert_event(
+            connection, command_event(terminal, previous, confirmed_at)
+        )
+
+    @staticmethod
+    def _insert_event(connection, entry: dict) -> None:
+        connection.execute(
+            "INSERT INTO activity(device_id, entry) VALUES (?,?)",
+            (entry["deviceId"], json.dumps(entry, ensure_ascii=False)),
+        )
+
+    def record(self, entry: dict) -> None:
+        with self._write_lock, self._connect() as connection:
+            self._insert_event(connection, entry)
+
+    def activity(self, device_id: str | None = None) -> list[dict]:
+        where = "WHERE device_id=?" if device_id else ""
+        with self._connect() as connection:
+            rows = connection.execute(
+                f"SELECT entry FROM activity {where} ORDER BY seq DESC LIMIT 250",
+                (device_id,) if device_id else (),
+            ).fetchall()
+        return [json.loads(row[0]) for row in rows]
+
+    def policy(self, name: str, default):
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT document FROM policies WHERE name=?", (name,)
+            ).fetchone()
+        return json.loads(row[0]) if row else default
+
+    def persist(self, name: str, document, entry: dict | None = None) -> None:
+        with self._write_lock, self._connect() as connection:
+            connection.execute(
+                "INSERT OR REPLACE INTO policies VALUES (?,?)",
+                (name, json.dumps(document, ensure_ascii=False, allow_nan=False)),
+            )
+            if entry is not None:
+                self._insert_event(connection, entry)
 
     def pending_commands(self) -> list[tuple[CommandRecord, float]]:
         with self._connect() as connection:
@@ -406,7 +529,7 @@ class SqliteStore:
             request_id=row["request_id"],
             device_id=row["device_id"],
             capability=row["capability"],
-            value=bool(json.loads(row["value_json"])),
+            value=json.loads(row["value_json"]),
             status=CommandStatus(row["status"]),
         )
 

@@ -1,8 +1,20 @@
-# Smart Home
+# Haven · Smart Home
 
-A software-engineering course project for one household. Residents can lay out rooms and furniture, control devices from the floor plan, see confirmed state, and run Home, Away, and Sleep scenes.
+A bilingual, single-household course demo. Place furniture and wall devices in Pascal, control the simulator through FastAPI and inspect the outcomes in a six-room dashboard.
 
-## Start here
+## Week 15 release candidate
+
+Use Node 24, npm and uv. From the repository root run `./start.sh` and set the household password at the prompt. Open [Haven](http://127.0.0.1:3160/dashboard) for the furnished walkthrough. On a fresh database, opening the [editor](http://127.0.0.1:3160/) directly gives a blank plan. Only the first **Edit floor plan** from the sample creates the furnished layout. The sample will never replace an existing save.
+
+- **Offline rehearsal** — After one successful build, use `HAVEN_REUSE_BUILD=1 ./start.sh`. For a separate database set SMART_HOME_DB_PATH to a new file. Restart with the same path to verify persistence.
+- **Simulator** — SMART_HOME_SIMULATOR_MODE accepts success, timeout or reject. Use separate synthetic data for fault injection. Use exactly one backend worker.
+- **Containers** — Set SMART_HOME_PASSWORD in the shell and run `docker compose up --build`. Only loopback ports 3160 and 8160 are published. Keep the named volume. If a local network overlaps 10.214.15.0/28, set HAVEN_SUBNET to an unused private subnet. Stop with `docker compose down`.
+- **Access** — The launcher and Compose require a password. Running Uvicorn directly with no SMART_HOME_PASSWORD enables the unauthenticated development fixture used by old tests. Never expose that mode to a network.
+- **Materials** — [中文预验收材料与演示步骤](docs/week15/README.md) · [course checklist](docs/checkpoint-checklist-en.md) · [API and policy details](docs/week15/04-detailed-design.md) · [checks](docs/week15/05-tests.md).
+
+The log assistant uses a local rule provider. It can explain recent events but has no write path. The environment and device responses are synthetic. The editor supports additional furniture through JSON. Fixed automation room assignments and fixed sample rooms are documented in the design.
+
+## Earlier checkpoints
 
 - [Week 13 demo spec](https://github.com/bagtyyarkovusov/smart-home/issues/2) and [first editor ticket](https://github.com/bagtyyarkovusov/smart-home/issues/3).
 - [Team delivery workflow](docs/agents/coding-workflow.md) and [issue tracker](docs/agents/issue-tracker.md).

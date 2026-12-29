@@ -137,14 +137,14 @@ export function PlanDevice({ control, language }) {
   const hue = control.active ? '#296e63' : '#5d6b6c'
   const symbols = { TV: ['电视', 'TV'], Climate: ['空调', 'AC'], Curtains: control.roller ? ['卷帘', 'Blind'] : ['窗帘', 'Curtains'], Light: ['灯', 'Light'],
     Sensor: ['人体传感器', 'Sensor'], Outlet: ['插座', 'Outlet'], Vacuum: ['扫地机器人', 'Vacuum'], Router: ['路由器', 'Router'], Hood: ['油烟机', 'Hood'] }
-  const title = control.id === 'lamp-7' ? ['落地灯', 'Lamp'] : symbols[control.type]
+  const title = control.id === 'lamp-7' ? ['落地灯', 'Lamp'] : symbols[control.type] ?? [control.name, control.name]
   return <g role="button" tabIndex="0" aria-label={`${control.name}${language === 'en' ? ': ' : '：'}${control.status}`} transform={`translate(${x} ${z})`}
     onClick={control.select} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); control.select() } }}>
-    <title>{control.name}：{control.status}</title>
+    <title>{control.name} · {control.status} · {control.confirmed}</title>
     {control.type === 'TV' ? <g>
       <rect transform="rotate(90)" x="-.67" y="-.063" width="1.34" height=".126" rx=".025" fill={hue} stroke="#283b40" strokeWidth=".026" />
       <path transform="rotate(90)" d="M-.49 -.025H.49" stroke="#baebee" strokeWidth=".02" />
-    </g> : control.type === 'Climate' ? <g transform="rotate(90)">
+    </g> : control.type === 'Climate' ? <g transform={`rotate(${-control.rotation*180/Math.PI})`}>
       <rect x="-.47" y="-.115" width=".94" height=".23" rx=".045" fill="#f6f7f0" stroke={hue} strokeWidth=".03" />
       <path d="M-.37 .055H.37" stroke={hue} strokeWidth=".025" />
     </g> : control.type === 'Curtains' ? <g transform={`rotate(${control.mount.angle * 180 / Math.PI})`}>
@@ -154,8 +154,8 @@ export function PlanDevice({ control, language }) {
         [-1, 1].map((n) => <line key={n} x1={n * control.mount.width / 2}
           x2={n * control.mount.width / 2 * Math.min(.92, control.opening / 100)} stroke={control.color} strokeWidth=".13" strokeDasharray=".045 .015" />)}
     </g> : <circle r=".135" fill="#f7f8ee" stroke={hue} strokeWidth=".042" />}
-    <rect x="-.53" y=".19" width="1.06" height=".28" rx=".08" fill="#fffdf5" stroke="#b2a99a" strokeWidth=".012" />
-    <text fontSize=".14" y=".38" textAnchor="middle" fill="#374544">{title[language === 'en' ? 1 : 0]}</text>
+
+    {control.label && <text fontSize=".31" y=".52" stroke="#fffdf5" strokeWidth=".11" paintOrder="stroke" textAnchor="middle" fontWeight="650" fill="#20413d">{title[language === 'en' ? 1 : 0]}</text>}
   </g>
 }
 

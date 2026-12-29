@@ -10,7 +10,7 @@ import { proceduralFloorLamp } from './scene.mjs'
 test('the furnished room templates use self-contained, floor-centered models at plan scale', async () => {
   const ids = new Set(furnitureTemplates.map(({ id }) => id))
   assert.equal(ids.size, furnitureTemplates.length)
-  for (const id of ['floor-lamp', 'lounge-chair', 'coffee-table', 'rug', 'potted-plant', 'stool', 'bench']) {
+  for (const id of ['floor-lamp', 'wall-ac', 'lounge-chair', 'coffee-table', 'rug', 'potted-plant', 'stool', 'bench']) {
     assert(ids.has(id), id)
   }
   for (const asset of furnitureTemplates) {
@@ -46,6 +46,14 @@ test('the furnished room templates use self-contained, floor-centered models at 
     assert.deepEqual(bounds.getSize(new Vector3()).toArray().map(roundMetres), dimensions, id)
     const center = bounds.getCenter(new Vector3())
     assert.deepEqual([center.x, bounds.min.y, center.z].map(roundMetres), [0, 0, 0], id)
+    if (id === 'wall-ac') {
+      const blade = scene.getObjectByName('AC_Louver')
+      assert(blade?.isMesh)
+      const closed = new Box3().setFromObject(blade, true)
+      blade.rotation.x = -Math.PI / 2
+      const open = new Box3().setFromObject(blade, true)
+      assert(open.max.z > closed.max.z + 0.025, 'the louver opens outward around its hinge')
+    }
   }
 })
 
@@ -57,4 +65,10 @@ test('catalog search trims and folds names and category labels and combines filt
   assert.deepEqual(filterFurniture('  CHAIR  ', 'Seating', templates), [chair])
   assert.deepEqual(filterFurniture('chair', 'Lighting', templates), [])
   assert.deepEqual(filterFurniture(' lighting ', '', templates), [lamp])
+})
+
+test('the catalog keeps translated matches available under the same category', () => {
+  assert.deepEqual(filterFurniture(' 落地灯 ', 'Lighting').map(({ id }) => id), ['floor-lamp'])
+  assert.deepEqual(filterFurniture('温控').map(({ id }) => id), ['wall-ac'])
+  assert.deepEqual(filterFurniture('空调', 'Lighting'), [])
 })

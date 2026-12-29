@@ -151,12 +151,12 @@ function Television({ active, motion }) {
   </group>
 }
 
-function Furniture({ item, linked, lit, onSelect, motion }) {
+function Furniture({ item, linked, lit, onSelect, motion, brightness }) {
   const { scene } = useGLTF(item.asset.src)
   const scale = (item.asset.scale || [1, 1, 1]).map((value, index) => value * (item.scale?.[index] ?? 1))
   return <group position={item.position} rotation={item.rotation} onClick={onSelect}>
     <Clone object={scene} scale={scale} castShadow receiveShadow />
-    {linked && <FadeLight color="#ffbb68" at={[0, item.asset.dimensions[1] * .83, 0]} active={lit} intensity={27} distance={4} motion={motion} />}
+    {linked && <FadeLight color="#ffbb68" at={[0, item.asset.dimensions[1] * .83, 0]} active={lit} intensity={27 * (brightness ?? 100) / 100} distance={4} motion={motion} />}
   </group>
 }
 
@@ -267,7 +267,7 @@ function Fixture({ control, overlay, motion, showControl }) {
   const hood = control.type === 'Hood'
   const router = control.type === 'Router'
   return <group position={control.position}>
-    {climate && <group position={[.01, -.29, 0]} rotation={[0, -Math.PI / 2, 0]}>
+    {climate && <group position={[.01, -.29, 0]} rotation={[0, control.rotation, 0]}>
       <Box at={[0, 0, 0]} size={[.92, .245, .195]} color="#f3f2e7" />
       <Box at={[0, -.077, .104]} size={[.81, .046, .024]} color="#415459" />
       <group rotation={[control.active ? .4 : .02, 0, 0]}>
@@ -284,7 +284,7 @@ function Fixture({ control, overlay, motion, showControl }) {
       <cylinderGeometry args={[.14, .14, .07, 24]} />
       <meshStandardMaterial color={control.active ? '#ead6ad' : '#bdbdb6'} emissive={control.active ? '#f1ad53' : '#000000'} emissiveIntensity={.45} />
     </mesh>}
-    {control.type === 'Light' && !lamp && <FadeLight at={[0, -.2, 0]} color="#f5cb91" active={control.active} intensity={11} distance={3} motion={motion} />}
+    {control.type === 'Light' && !lamp && <FadeLight at={[0, -.2, 0]} color="#f5cb91" active={control.active} intensity={11 * (control.brightness ?? 100)/100} distance={3} motion={motion} />}
     {showControl && <DeviceControl control={control} overlay={overlay} position={tv ? [.3, .42, -.29] : undefined} />}
   </group>
 }
@@ -294,7 +294,7 @@ function DeviceControl({ control, overlay, position }) {
       <div className="home-device-anchor" onPointerDown={(event) => event.stopPropagation()}>
         <button type="button" className="home-device-marker" data-active={control.active}
           onClick={control.panel ? control.close : control.select} aria-expanded={Boolean(control.panel)}
-          aria-label={`${control.name}${control.language === 'en' ? ': ' : '：'}${control.status}`}>
+          title={control.confirmed} aria-label={`${control.name}${control.language === 'en' ? ': ' : '：'}${control.status}`}>
           <i aria-hidden="true" />{control.name}
           <span>{control.status}</span>
         </button>
@@ -343,10 +343,10 @@ export default function HomeScene({ plan, room, selectRoom, bindings, lampOn, co
     {plan.items.filter(({ asset }) => asset?.src?.startsWith('/models/')).map((item) => {
       const linked = bindings[item.id] === deviceId
       return <Suspense key={item.id} fallback={null}>
-        <Furniture item={item} linked={linked} motion={motion} lit={linked && lampOn} onSelect={linked ? (event) => { event.stopPropagation(); lamp?.select() } : undefined} />
+        <Furniture brightness={lamp?.brightness} item={item} linked={linked} motion={motion} lit={linked && lampOn} onSelect={linked ? (event) => { event.stopPropagation(); lamp?.select() } : undefined} />
       </Suspense>
     })}
-    {controls.map((control) => <Fixture key={control.id} control={control} overlay={overlay} motion={motion} showControl={showLabels && (!room || room === control.room || Boolean(control.panel))} />)}
+    {controls.map((control) => <Fixture key={control.id} control={control} overlay={overlay} motion={motion} showControl={showLabels && (!room || room === control.room)} />)}
     </Canvas>
   </div>
 }

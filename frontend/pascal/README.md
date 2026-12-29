@@ -9,8 +9,15 @@ bilingual six-room showcase. Switch between 2D and 3D, select a room or device,
 and use the lighting slider or system time to demonstrate daylight. The editor
 is available from **Edit floor plan**.
 
-The linked floor lamp and layout saves use FastAPI. Additional devices and
-custom scenes use browser-local simulation and storage. Each curtain or blind
+The Week 15 dashboard uses FastAPI and SQLite for all device capabilities, room
+presets, climate history, activity and layouts. Start it with `./start.sh` from
+the repository root. The manual instructions below are the unauthenticated
+Week 13 development fixture. See the [current walkthrough](../../docs/week15/06-manual.md).
+
+The original curtain mesh and illustrated tile are generated from boxes and
+pleated fabric strips by `node scripts/make-curtain.mjs`. A placed curtain
+controls shade-living and replaces its sample mount in the dashboard.
+ Each curtain or blind
 in the furnished sample is assigned to a window. The original sample
 furniture assets retain their existing provenance. The `demo-*.glb` assets
 are generated locally with `node scripts/make-dashboard-models.mjs`.
@@ -112,6 +119,41 @@ for that browser session if its new model is unavailable. The saved layout
 retains its selected model. The light follows the rendered lamp and the
 server-confirmed power state.
 
+### Mount and control the wall AC
+
+1. Draw a room or a straight wall at least 90 cm wide. Open **Catalog** and
+   search for **Wall AC** or choose **Climate**. Click the tile, then click
+   just inside the desired wall face on the plan. You can also drag the tile
+   there or press Enter on the tile and enter X/Z coordinates near the face.
+   The editor snaps the AC to the wall and sets its base at 185 cm when the
+   wall is tall enough. Inspector X/Y edits stay within the wall. Move the AC
+   to another face to change its depth or orientation. The tile stays in the
+   catalog once the AC is linked.
+2. Select **Wall AC · ac-1** in the device list and expand the inspector if
+   needed. Choose **On**, then **Dry**, then **22 °C**, waiting for confirmation
+   after each command. In **Split**, compare the two badges, the device list,
+   and the inspector. The badges include the corresponding UTC timestamp in
+   their tooltip and accessible description. The 3D louver opens on confirmed
+   On and closes on confirmed Off, including in Pascal Preview. The
+   reduced-motion preference applies the confirmed pose immediately.
+3. Save, restart FastAPI with the same SQLite file, and reload. The AC remains
+   on the same wall face, with its pose, device binding, and confirmed state.
+4. To rehearse recovery, restart FastAPI with the same file and
+   `SMART_HOME_SIMULATOR_MODE=timeout`. Select **Pause live updates**,
+   request a power change, wait beyond the command deadline, then choose
+   **Reconnect live updates**. The inspector recovers the timeout, with the
+   previous settings, timestamp and louver pose intact.
+5. Send an invalid command against the local API and verify that the inspector
+   still shows the last confirmation. The server responds with HTTP 422 and
+   `invalid_command` to the following request. Use a different request ID
+   when submitting a new valid action.
+
+   ```sh
+   curl -sS -i -H 'Content-Type: application/json' \
+     --data '{"requestId":"demo-invalid","capability":"targetTemperature","value":31}' \
+     http://127.0.0.1:8160/api/devices/ac-1/commands
+   ```
+
 ### Import the existing fixture
 
 Open a blank workspace using a fresh SQLite file. Select **Import Week 13 layout**
@@ -165,7 +207,9 @@ and uses the [official embedded editor](https://www.npmjs.com/package/@pascal-ap
 with the [Next.js host reference](https://github.com/pascalorg/editor/tree/1580a95098016b725f50daea87b2a8bc372046e9/apps/editor).
 The postinstall script fixes the published editor's workspace-only TypeScript
 configuration and converts the pinned item inspector's position inputs to
-centimetres. Pascal's scene still stores metres. The optional
+centimetres. Pascal's scene still stores metres. It also constrains the AC's
+inspector position, exposes the host's scene slot in Preview, and keeps the
+animated AC out of static mesh batches. The optional
 `@emnapi/wasi-threads` pin keeps npm's clean install aligned with its optional WASM tree.
 
 The bundled Pascal UI icons and cursor are from `apps/editor/public` at the pinned
@@ -184,6 +228,7 @@ dependencies. The chair, table, and plant textures have the same authors and
 | [`lounge-chair.glb`](public/models/lounge-chair.glb) | [Mid Century Lounge Chair](https://polyhaven.com/a/mid_century_lounge_chair) by Kuutti Siitonen, [model and textures](https://api.polyhaven.com/files/mid_century_lounge_chair) | 100 × 117 × 119 |
 | [`coffee-table.glb`](public/models/coffee-table.glb) | [Modern Coffee Table 01](https://polyhaven.com/a/modern_coffee_table_01) by Amin, [model and textures](https://api.polyhaven.com/files/modern_coffee_table_01) | 120 × 39 × 60 |
 | [`potted-plant.glb`](public/models/potted-plant.glb) | [Potted Plant 04](https://polyhaven.com/a/potted_plant_04) by James Ray Cock, [model and textures](https://api.polyhaven.com/files/potted_plant_04) | 17 × 27 × 19 |
+| [`wall-ac.glb`](public/models/wall-ac.glb) | Smart Home's original split-system indoor unit with a curved fascia, recessed outlet, guide fins, and separate louver hinge | 90 × 32 × 22.7 |
 | [`ceramic-vase.glb`](public/models/ceramic-vase.glb) | Smart Home's original 48-segment lathed ceramic mesh with a glazed finish, closed base and open lip | 24 × 32 × 24 |
 | [`floor-lamp.glb`](public/models/floor-lamp.glb) | Smart Home's procedural lamp | 40 × 120 × 20 (with template scale) |
 | [`rug.glb`](public/models/rug.glb), [`stool.glb`](public/models/stool.glb), [`bench.glb`](public/models/bench.glb) | Smart Home's original procedural geometry | 260 × 1.6 × 180 / 48 × 45 × 48 / 120 × 46 × 40 |
@@ -197,7 +242,13 @@ The script resizes the supplied color, normal, and roughness or packed maps
 to a maximum of 512 pixels, embeds them, centers and grounds each mesh in
 metres, turns the table's long edge toward X, and recolors the lamp's original
 materials to brass and warm fabric. Regenerate the procedural assets with
-`python3 scripts/make-models.py`.
+`python3 scripts/make-models.py`. Rebuild the wall AC and its thumbnail from
+the authored Blender geometry with no downloaded model, textures, or branding.
+
+```sh
+blender -b -t 6 --python-exit-code 1 --python scripts/make-wall-ac.py
+blender -b -t 6 --python-exit-code 1 --python scripts/render-catalog-thumbnails.py -- wall-ac
+```
 
 ### Update the furniture catalog
 
