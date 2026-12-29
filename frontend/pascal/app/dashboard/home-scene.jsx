@@ -1,9 +1,10 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Clone, Html, OrbitControls, useGLTF, useTexture } from '@react-three/drei'
 import { CanvasTexture, Color, MathUtils, RepeatWrapping, SRGBColorSpace, Vector3, Object3D } from 'three'
 import { deviceId } from '../scene.mjs'
 import { Estate, Stairs } from './estate-site'
+import {OutdoorScene} from './outdoor-scene'
 import { utilityRoom } from './villa.mjs'
 import { Appliance } from './appliances'
 import { lightAt, roomWallRuns } from './model.mjs'
@@ -351,15 +352,17 @@ function FitCamera({ center, w, d, room, orbit, view, motion }) {
     if (!height || !width || !orbit.current) return
     const outside = view==='exterior'
     const split = view==='split'
-    const yaw = outside ? -.35 : split ? .35 : room === 'living' ? .38 : room === 'bath' ? -.23 : room === 'study' ? -.47 : room ? -.31 : .14
-    const pitch = outside ? .31 : split ? .52 : room ? .71 : .81
+    const backyard = view==='outdoor', gate = view==='gate'
+    const yaw = backyard ? 3.46 : gate ? -.50 : outside ? -.35 : split ? .35 : room === 'living' ? .38 : room === 'bath' ? -.23 : room === 'study' ? -.47 : room ? -.31 : .14
+    const pitch = backyard ? .53 : gate ? .31 : outside ? .31 : split ? .52 : room ? .71 : .81
     const a = Math.abs(Math.sin(yaw)), b = Math.cos(yaw)
     const span = w*b + d*a
     const depth = d*b + w*a
     const elevation = depth*Math.sin(pitch) + (!room && view==='ground' ? 3.35 : room === 'study' ? 2.3 : 1.88)*Math.cos(pitch)
-    const zoom = outside ? Math.min(width/25.8,height/14.1) :
+    const zoom = backyard ? Math.min(width/20.8,height/10.6) : gate ? Math.min(width/10,height/5.3) :
+      outside ? Math.min(width/25.8,height/14.1) :
       split ? Math.min(width/15.2,height/13.5) : Math.min(width/span,height/elevation)*.91
-    const distance = outside ? 35 : Math.max(w,d,3)*1.6
+    const distance = outside || backyard || gate ? 35 : Math.max(w,d,3)*1.6
     const dest = new Vector3(x+Math.sin(yaw)*Math.cos(pitch)*distance,
       y+Math.sin(pitch)*distance,z+b*Math.cos(pitch)*distance)
     const target=new Vector3(x,y,z)
@@ -436,8 +439,14 @@ function Storey({ plan, room, selectRoom, bindings, lampOn, controls, fullWalls,
   </>
 }
 
+class SceneBoundary extends Component {
+  state = {failed:false}
+  static getDerivedStateFromError() { return {failed:true} }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
+
 export default function HomeScene(props) {
-  const {plan,plans,room,view,hour,energy,onGarage,controls,t}=props
+  const {plan,plans,room,view,hour,energy,outdoor,onGarage,controls,t}=props
   // Software rasterizers can stall even the surrounding HTML controls when
   // continuously shading two furnished floors. Draw only on changes there.
   const [software,setSoftware]=useState(null)
@@ -448,17 +457,18 @@ export default function HomeScene(props) {
     setSoftware(/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(name))
   }
   const motion=props.motion && !software
-  const outside=view==='exterior', split=view==='split'
+  const outside=['exterior','outdoor','gate'].includes(view), split=view==='split'
   const focus=plan.sample && !utilityRoom(room) && plan.rooms.find(r=>r.id===room)
   const {x,z,w,d}=focus||plan
   const radius=outside ? 19 : Math.max(w,d,3)
-  const center=outside ? [7.1,2.5,6] : [x+w/2,split?3.65:room==='study'?1.02:!room && view==='ground' && plan.levelId ? 1.32 : .86,z+d/2]
+  const center=view==='outdoor' ? [8.65,.7,-5.2] : view==='gate' ? [5.52,.61,10.9] : outside ? [7.1,2.5,6] : [x+w/2,split?3.65:room==='study'?1.02:!room && view==='ground' && plan.levelId ? 1.32 : .86,z+d/2]
   const overlay=useRef(null), orbit=useRef(null)
+  const fallback = <p className="home-no-webgl">{props.modelFallback || t('浏览器无法启动 3D。可以切换到 2D 户型图。')}</p>
   return <div className="home-scene">
     <div className="home-scene-overlay" ref={overlay} />
-    <Canvas orthographic onCreated={configure} dpr={software ? .75 : [1,1.65]}
+    <SceneBoundary fallback={fallback}><Canvas orthographic onCreated={configure} dpr={software ? .75 : [1,1.65]}
       shadows={software===false} frameloop={software?'demand':'always'} camera={{position:[6,12,12],near:.05,far:250}}
-      fallback={<p className="home-no-webgl">{t('浏览器无法启动 3D。可以切换到 2D 户型图。')}</p>}>
+      fallback={fallback}>
       {software!==null && <>
       <OrbitControls ref={orbit} minZoom={3} maxZoom={1200}
         minPolarAngle={.05} maxPolarAngle={Math.PI*.48} makeDefault />
@@ -471,6 +481,7 @@ export default function HomeScene(props) {
       {outside && <Estate hour={hour} motion={motion} onGarage={onGarage}
         garage={energy?.garage || {open:false,parked:true}} solarKW={lightAt(hour).sun>0 ? energy?.solarKW||0 : 0}
         lightsOn={controls.some(c=>c.type==='Light' && c.active)} />}
+      {outside && outdoor && <OutdoorScene {...{outdoor,motion}}/>}
       {(split||outside?plans:[plan]).map(floor=>
         <group key={floor.levelId||'existing'} position={[0,floor.level && (split||outside)?(split?5.55:2.85):0,0]}>
           <Storey {...props} motion={motion} plan={floor} controls={controls.filter(c=>c.level===floor.level)}
@@ -478,6 +489,6 @@ export default function HomeScene(props) {
             outside={outside} selectRoom={outside?()=>{}:props.selectRoom} />
         </group>)}
       </>}
-    </Canvas>
+    </Canvas></SceneBoundary>
   </div>
 }
