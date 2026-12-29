@@ -7,13 +7,13 @@ from pathlib import Path
 import pytest
 
 from app.control import CommandService
-from app.device import SimulatedLamp
+from app.device import SimulatedDevice
 from app.domain import CommandPlan
 from app.persistence import SqliteStore
 from app.realtime import EventHub
 
 
-class CountingLamp(SimulatedLamp):
+class CountingLamp(SimulatedDevice):
     dispatches = 0
 
     async def apply(self, plan: CommandPlan) -> bool:

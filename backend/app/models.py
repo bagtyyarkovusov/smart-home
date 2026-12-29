@@ -1,3 +1,4 @@
+from math import dist, pi, remainder, tau
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -6,14 +7,60 @@ from pydantic import (
     Field,
     JsonValue,
     StrictBool,
+    StrictInt,
+    StrictStr,
     TypeAdapter,
     field_validator,
     model_validator,
 )
 
+from app.device_config import BOUND_TEMPLATES
+
 GeometryNumber = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 pascal_point = TypeAdapter(tuple[GeometryNumber, GeometryNumber])
 pascal_transform = TypeAdapter(tuple[GeometryNumber, GeometryNumber, GeometryNumber])
+pascal_number = TypeAdapter(GeometryNumber)
+
+
+def check_ac_wall_fit(
+    item: dict[str, JsonValue], wall: dict[str, JsonValue], length: float
+) -> None:
+    # The bundled wall AC's footprint and Pascal's default wall height are in metres.
+    width, height = 0.9, 0.32
+    scale = pascal_transform.validate_python(item.get("scale", [1, 1, 1]))
+    wall_height = pascal_number.validate_python(wall.get("height", 2.5))
+    curve = pascal_number.validate_python(wall.get("curveOffset", 0))
+    x, y, z = pascal_transform.validate_python(item.get("position"))
+    rotation_x, rotation_y, rotation_z = pascal_transform.validate_python(
+        item.get("rotation")
+    )
+    thickness = pascal_number.validate_python(wall.get("thickness", 0.1))
+    front = item.get("side") == "front"
+    justification = wall.get("justification")
+    # These are Pascal's wall-local face offsets, before building or wall yaw.
+    if justification == "a":
+        face_offset = thickness if front else 0
+    elif justification == "b":
+        face_offset = 0 if front else -thickness
+    else:
+        face_offset = thickness / 2 if front else -thickness / 2
+    expected_yaw = 0 if front else pi
+    margin = width * scale[0] / 2
+    epsilon = 1e-6
+    if (
+        abs(curve) > epsilon
+        or min(scale) <= 0
+        or not margin - epsilon <= x <= length - margin + epsilon
+        or not -epsilon <= y <= wall_height - height * scale[1] + epsilon
+    ):
+        raise ValueError("The AC must fit within its straight host wall.")
+    if (
+        abs(z - face_offset) > epsilon
+        or abs(remainder(rotation_x, tau)) > epsilon
+        or abs(remainder(rotation_y - expected_yaw, tau)) > epsilon
+        or abs(remainder(rotation_z, tau)) > epsilon
+    ):
+        raise ValueError("The AC must sit flush and face outward from its wall.")
 
 
 class StrictModel(BaseModel):
@@ -84,7 +131,7 @@ class PascalLayoutDocument(StrictModel):
     version: Literal[1]
     id: Literal["week-13"]
     scene: PascalScene
-    bindings: dict[str, Literal["lamp-7"]]
+    bindings: dict[str, Literal["lamp-7", "ac-1"]]
 
     @model_validator(mode="after")
     def check_scene(self) -> Self:
@@ -127,19 +174,35 @@ class PascalLayoutDocument(StrictModel):
             parents = attached_children
 
         wall_ids = {key for key, node in nodes.items() if node.get("type") == "wall"}
-        if len(self.bindings) > 1:
-            raise ValueError("Only one placed item can control lamp-7.")
-        for key in self.bindings:
+        if len(self.bindings) != len(set(self.bindings.values())):
+            raise ValueError("Each device can bind to only one placed item.")
+        floor_nodes = wall_ids.copy()
+        mounted_nodes: dict[str, str] = {}
+        for key, device_id in self.bindings.items():
             node = nodes.get(key, {})
             asset = node.get("asset")
             if (
                 node.get("type") != "item"
                 or not isinstance(asset, dict)
-                or asset.get("id") != "floor-lamp"
+                or asset.get("id") != BOUND_TEMPLATES[device_id]
             ):
-                raise ValueError("A binding must refer to a placed floor lamp.")
+                raise ValueError("The placed item must match its device template.")
             pascal_transform.validate_python(node.get("position"))
             pascal_transform.validate_python(node.get("rotation"))
+            if device_id == "lamp-7":
+                floor_nodes.add(key)
+                continue
+            wall_id = node.get("parentId")
+            if (
+                not isinstance(wall_id, str)
+                or wall_id not in wall_ids
+                or asset.get("attachTo") != "wall-side"
+                or node.get("side") not in ("front", "back")
+            ):
+                raise ValueError("The AC must mount on a wall face.")
+            mounted_nodes[key] = wall_id
+
+        attached_mounted_nodes = set()
         for key in wall_ids:
             wall = nodes[key]
             start = pascal_point.validate_python(wall.get("start"))
@@ -147,14 +210,28 @@ class PascalLayoutDocument(StrictModel):
             if start == end:
                 raise ValueError("Wall endpoints must differ.")
 
-        floor_nodes = wall_ids | self.bindings.keys()
+            children = wall.get("children")
+            if isinstance(children, list):
+                for child in children:
+                    if not isinstance(child, str) or child not in mounted_nodes:
+                        continue
+                    if mounted_nodes[child] != key or child in attached_mounted_nodes:
+                        raise ValueError("Invalid AC wall attachment.")
+                    check_ac_wall_fit(nodes[child], wall, dist(start, end))
+                    attached_mounted_nodes.add(child)
+        if attached_mounted_nodes != mounted_nodes.keys():
+            raise ValueError("The AC must belong to its saved wall.")
         attached_floor_nodes = set()
         for level in parents:
             children = nodes[level].get("children")
             if not isinstance(children, list):
                 continue
             for key in children:
-                if not isinstance(key, str) or key not in floor_nodes:
+                if not isinstance(key, str):
+                    continue
+                if key in mounted_nodes:
+                    raise ValueError("A wall-mounted AC cannot be a level child.")
+                if key not in floor_nodes:
                     continue
                 if nodes[key].get("parentId") != level or key in attached_floor_nodes:
                     raise ValueError("Invalid wall or bound lamp attachment.")
@@ -164,7 +241,7 @@ class PascalLayoutDocument(StrictModel):
         return self
 
 
-class PowerCommandRequest(StrictModel):
+class ManualCommandRequest(StrictModel):
     requestId: str = Field(min_length=1)
-    capability: Literal["power"]
-    value: StrictBool
+    capability: str = Field(min_length=1)
+    value: StrictBool | StrictInt | StrictStr

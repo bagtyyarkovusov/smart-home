@@ -4,13 +4,18 @@ import time
 from datetime import UTC, datetime
 
 from app.command_logging import CommandLog
-from app.device import SimulatedLamp
-from app.domain import CommandAcceptance, CommandPlan, CommandRecord
+from app.device import SimulatedDevice
+from app.device_config import DEVICES
+from app.domain import CapabilityValue, CommandAcceptance, CommandPlan, CommandRecord
 from app.persistence import SqliteStore
 from app.realtime import EventHub
 
 
 class InvalidCommandPlanError(ValueError):
+    pass
+
+
+class UnsupportedCapabilityError(InvalidCommandPlanError):
     pass
 
 
@@ -22,7 +27,7 @@ class CommandService:
     def __init__(
         self,
         store: SqliteStore,
-        device: SimulatedLamp,
+        device: SimulatedDevice,
         events: EventHub,
         timeout_seconds: float = 1.0,
     ) -> None:
@@ -35,13 +40,21 @@ class CommandService:
         self._confirmation_writes = asyncio.Lock()
 
     def accept(self, plan: CommandPlan) -> CommandAcceptance:
-        if plan.capability != "power" or type(plan.value) is not bool:
-            raise InvalidCommandPlanError("Expected a Boolean power action.")
-        if not self.store.has_writable_power(plan.device_id):
+        capabilities = DEVICES.get(plan.device_id)
+        if capabilities is None:
             existing = self.store.get_command(plan.request_id)
             if existing is not None and existing.device_id != plan.device_id:
                 raise ValueError("request_id_conflict")
             raise UnknownDeviceError(plan.device_id)
+        capability = capabilities.get(plan.capability)
+        if capability is None or not self.store.has_writable_capability(
+            plan.device_id, plan.capability, capability.value_type
+        ):
+            raise UnsupportedCapabilityError(
+                f"This device does not support {plan.capability}."
+            )
+        if not capability.accepts(plan.value):
+            raise InvalidCommandPlanError(f"Invalid value for {plan.capability}.")
 
         deadline_epoch = time.time() + self.timeout_seconds
         acceptance = self.store.accept_command(
@@ -81,7 +94,9 @@ class CommandService:
         await asyncio.gather(*tasks, return_exceptions=True)
         await self.command_log.close()
 
-    async def _dispatch(self, plan: CommandPlan, command: CommandRecord) -> bool:
+    async def _dispatch(
+        self, plan: CommandPlan, command: CommandRecord
+    ) -> CapabilityValue:
         self.command_log("command.dispatched", command.as_dict())
         return await self.device.apply(plan)
 
@@ -99,7 +114,8 @@ class CommandService:
         else:
             received_at = datetime.now(UTC)
             if (
-                confirmed_value is plan.value
+                type(confirmed_value) is type(plan.value)
+                and confirmed_value == plan.value
                 and received_at.timestamp() < deadline_epoch
             ):
                 confirmed_at = _utc_timestamp(received_at)
@@ -108,7 +124,7 @@ class CommandService:
             await self._finish(command, deadline_epoch)
             return
 
-        # Write and publish confirmations for the simulated lamp in arrival order.
+        # Write and publish confirmations in arrival order.
         async with self._confirmation_writes:
             await self._finish(command, deadline_epoch, confirmed_at)
 

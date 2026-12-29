@@ -4,7 +4,9 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from app.device_config import DEVICES
 from app.domain import (
+    CapabilityValue,
     CommandAcceptance,
     CommandOutcome,
     CommandRecord,
@@ -83,20 +85,24 @@ class SqliteStore:
                 )
                 """
             )
-            connection.execute(
-                """
-                INSERT OR IGNORE INTO device_states
-                    (device_id, capability, value_json, updated_at, revision)
-                VALUES ('lamp-7', 'power', 'false', '2026-11-24T08:00:00.000Z', 0)
-                """
-            )
-            connection.execute(
-                """
-                INSERT OR IGNORE INTO device_capabilities
-                    (device_id, capability, value_type, writable)
-                VALUES ('lamp-7', 'power', 'boolean', 1)
-                """
-            )
+            for device_id, capabilities in DEVICES.items():
+                for key, capability in capabilities.items():
+                    connection.execute(
+                        """
+                        INSERT OR IGNORE INTO device_states
+                            (device_id, capability, value_json, updated_at, revision)
+                        VALUES (?, ?, ?, '2026-11-24T08:00:00.000Z', 0)
+                        """,
+                        (device_id, key, json.dumps(capability.initial)),
+                    )
+                    connection.execute(
+                        """
+                        INSERT OR IGNORE INTO device_capabilities
+                            (device_id, capability, value_type, writable)
+                        VALUES (?, ?, ?, 1)
+                        """,
+                        (device_id, key, capability.value_type),
+                    )
             connection.execute(
                 """
                 INSERT OR IGNORE INTO streams (stream_id, revision)
@@ -125,34 +131,48 @@ class SqliteStore:
             )
 
     def get_device_state(self, device_id: str) -> DeviceState | None:
+        return next(
+            (
+                state
+                for state in self.get_device_states(device_id)
+                if state.capability == "power"
+            ),
+            None,
+        )
+
+    def get_device_states(self, device_id: str) -> list[DeviceState]:
         with self._connect() as connection:
-            row = connection.execute(
+            rows = connection.execute(
                 """
                 SELECT device_id, capability, value_json, updated_at, revision
                 FROM device_states
-                WHERE device_id = ? AND capability = 'power'
+                WHERE device_id = ?
+                ORDER BY capability
                 """,
                 (device_id,),
-            ).fetchone()
-        if row is None:
-            return None
-        return DeviceState(
-            device_id=row["device_id"],
-            capability=row["capability"],
-            value=bool(json.loads(row["value_json"])),
-            updated_at=row["updated_at"],
-            revision=row["revision"],
-        )
+            ).fetchall()
+        return [
+            DeviceState(
+                device_id=row["device_id"],
+                capability=row["capability"],
+                value=json.loads(row["value_json"]),
+                updated_at=row["updated_at"],
+                revision=row["revision"],
+            )
+            for row in rows
+        ]
 
-    def has_writable_power(self, device_id: str) -> bool:
+    def has_writable_capability(
+        self, device_id: str, capability: str, value_type: str
+    ) -> bool:
         with self._connect() as connection:
             row = connection.execute(
                 """
                 SELECT writable
                 FROM device_capabilities
-                WHERE device_id = ? AND capability = 'power' AND value_type = 'boolean'
+                WHERE device_id = ? AND capability = ? AND value_type = ?
                 """,
-                (device_id,),
+                (device_id, capability, value_type),
             ).fetchone()
         return row is not None and bool(row["writable"])
 
@@ -171,7 +191,7 @@ class SqliteStore:
         device_id: str,
         request_id: str,
         capability: str,
-        value: bool,
+        value: CapabilityValue,
         deadline_epoch: float,
     ) -> CommandAcceptance:
         with self._write_lock, self._connect() as connection:
@@ -189,6 +209,7 @@ class SqliteStore:
                 if (
                     existing.device_id != device_id
                     or existing.capability != capability
+                    or type(existing.value) is not type(value)
                     or existing.value != value
                 ):
                     raise ValueError("request_id_conflict")
@@ -406,7 +427,7 @@ class SqliteStore:
             request_id=row["request_id"],
             device_id=row["device_id"],
             capability=row["capability"],
-            value=bool(json.loads(row["value_json"])),
+            value=json.loads(row["value_json"]),
             status=CommandStatus(row["status"]),
         )
 

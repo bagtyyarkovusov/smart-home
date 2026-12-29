@@ -1,5 +1,5 @@
-import { ItemNode, loadPlugin, setLocale, sceneRegistry, useLiveNodeOverrides, useScene } from '@pascal-app/core'
-import { activateCatalogItem, applySceneGraphToEditor, cancelActiveTool, Editor, getSavedSceneDocument, isTypingTarget, isViewVisible, openEditorView, selectWallDrawVariant, useEditor, useFloorplanRender, useSelection } from '@pascal-app/editor'
+import { ItemNode, loadPlugin, setLocale, useLiveNodeOverrides, useScene } from '@pascal-app/core'
+import { activateCatalogItem, applySceneGraphToEditor, cancelActiveTool, Editor, getSavedSceneDocument, isTypingTarget, isViewVisible, openEditorView, selectWallDrawVariant, useEditor, selectDefaultBuildingAndLevel, useSelection } from '@pascal-app/editor'
 import { registerBundledLocales } from '@pascal-app/editor/locales'
 import { HavenBrand, HavenLanguage } from './haven-brand'
 import { languageKey, savedLanguage, setDocumentLanguage } from './language.mjs'
@@ -7,12 +7,12 @@ import { workspaceText as t, workspacePhrase as phrase } from './workspace-copy.
 import { furnitureName as catalogName, furnitureCategory as catalogCategory } from './furniture-labels.mjs'
 import { builtinPlugin } from '@pascal-app/nodes'
 import { configureViewer, setSlotDefaultOverrides, useViewer } from '@pascal-app/viewer'
-import { Html } from '@react-three/drei'
-import { createPortal, useFrame } from '@react-three/fiber'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { confirmedStatus, DeviceControls, DevicePlan, DeviceScene, selectPlacedItem } from './device-views'
 import { filterFurniture, floorLamp, furnitureById, furnitureCategories } from './furniture-catalog.mjs'
-import { deviceId, findBoundLamp, importWeek13Layout, layoutDocument, layoutId, proceduralFloorLamp, startingScene } from './scene.mjs'
-import { api, useLamp } from './use-lamp'
+import { acDeviceId, deviceForTemplate, deviceId, findBoundItem, findWallMount, importWeek13Layout, layoutDocument, layoutId, mountedPlanPosition, proceduralFloorLamp, startingScene } from './scene.mjs'
+import { apiFetch } from './client.mjs'
+import { api, useDevices } from './use-devices'
 
 const endpoint = `${api}/api/layouts/${layoutId}/pascal`
 const furnitureDragType = 'application/x-smart-home-furniture'
@@ -20,12 +20,6 @@ const LayoutToolsContext = createContext(null)
 const furnitureName = (asset) => catalogName(asset, savedLanguage())
 const furnitureCategory = (name) => catalogCategory(name, savedLanguage())
 const sidebarTabs = () => [{ id: 'smart-home-layout', label: t('户型工具'), component: LayoutTools }]
-const commandLabels = {
-  pending: '命令处理中',
-  succeeded: '命令已确认',
-  timed_out: '命令超时',
-  rejected: '命令被拒绝',
-}
 const saveLabels = {
   idle: '就绪', pending: '有未保存的更改', saving: '正在保存…',
   saved: '已保存', paused: '保存已暂停', error: '保存失败，草稿仍可编辑。',
@@ -50,39 +44,6 @@ export default function Workspace() {
   return <DemoEditor />
 }
 
-function PowerControls({ item, device, lamp }) {
-  return <section className="power-panel" aria-label={t('智慧家居电源控制')}>
-    <strong>{t('智慧家居电源控制')}</strong>
-    <p>{furnitureName(item.asset)} · {device}</p>
-    <p role="status">{t('已确认电源状态')} · <b>{powerLabel(lamp.state)}</b></p>
-    {lamp.state && <time dateTime={lamp.state.updatedAt}>{lamp.state.updatedAt}</time>}
-    <div className="power-actions">
-      {[true, false].map((value) => <button key={String(value)} onClick={() => lamp.requestPower(value)}
-        disabled={!lamp.state || lamp.command?.status === 'pending'}>{value ? t('开启') : t('关闭')}</button>)}
-    </div>
-    {lamp.command && <p role="status">{t(commandLabels[lamp.command.status] ?? lamp.command.status)}</p>}
-    {lamp.error && <p role="alert">{t('无法确认命令结果。')}</p>}
-    {lamp.command?.status === 'pending' && (lamp.command.deviceId || lamp.error) && (
-      <button onClick={lamp.checkCommandStatus}>{t('查询命令状态')}</button>
-    )}
-  </section>
-}
-
-function powerLabel(state) {
-  if (!state) return t('待确认')
-  return state.value ? t('开启') : t('关闭')
-}
-
-function powerDescription(state) {
-  return state ? `${t('确认于')} ${new Date(state.updatedAt).toLocaleString(savedLanguage() === 'en' ? 'en' : 'zh-CN')}` : t('等待确认状态')
-}
-
-function selectPlacedItem(id, event) {
-  event?.stopPropagation()
-  useEditor.getState().setMode('select')
-  useViewer.getState().setSelection({ zoneId: null, selectedIds: [id] })
-}
-
 function cancelDrawing() {
   const editor = useEditor.getState()
   if (editor.mode !== 'build' || editor.tool !== 'wall') return
@@ -96,7 +57,7 @@ function clearCatalogItem(asset) {
 
 function LayoutTools() {
   const {
-    loading, hasPlan, boundItem, armedAsset, placementStatus, panel, setPanel,
+    loading, hasPlan, placedTemplates, armedAsset, placementStatus, panel, setPanel,
     drawWalls, startPlacement, cancelPlacement, placeAt,
   } = useContext(LayoutToolsContext)
   const [search, setSearch] = useState('')
@@ -104,12 +65,8 @@ function LayoutTools() {
   const [templateId, setTemplateId] = useState(null)
   const searchInput = useRef(null)
   const coordinates = useRef(null)
-  const categoryItems = filterFurniture('', category)
-  const query = search.trim().toLowerCase()
-  const results = categoryItems.filter((asset) => [
-    asset.name, asset.category, furnitureName(asset), furnitureCategory(asset.category),
-  ].some((label) => label.toLowerCase().includes(query)))
-  const template = results.find((asset) => asset.id === templateId && !(boundItem && asset.id === floorLamp.id))
+  const results = filterFurniture(search, category)
+  const template = results.find((asset) => asset.id === templateId && !placedTemplates.includes(asset.id))
 
   useEffect(() => {
     if (templateId && !template) setTemplateId(null)
@@ -160,10 +117,10 @@ function LayoutTools() {
       <div className="catalog-results">
         {results.length ? <div className="furniture-templates">
           {results.map((asset) => {
-            const unavailable = boundItem && asset.id === floorLamp.id
+            const unavailable = placedTemplates.includes(asset.id)
             return <button key={asset.id} type="button" aria-label={furnitureName(asset)} aria-pressed={template === asset}
               disabled={loading || Boolean(unavailable)} draggable={!loading && !unavailable}
-              aria-description={unavailable ? t('已在户型中') : undefined}
+              aria-description={unavailable ? t('已在户型中') : asset.attachTo ? phrase('壁挂安装', 'Mounts on a wall') : undefined}
               onDragStart={(event) => {
                 cancelPlacement()
                 setTemplateId(asset.id)
@@ -191,8 +148,11 @@ function LayoutTools() {
         }}>{t('清除筛选')}</button>}
       </div>
       <p className="catalog-placement-status" role="status">
-        {armedAsset ? phrase(`点击户型图放置「${furnitureName(armedAsset)}」，按 Esc 取消。`, `Click the plan to place ${furnitureName(armedAsset)}. Press Esc to cancel.`) :
-          placementStatus || t('选择家具后点击户型图，也可以将家具拖到图中。')}
+        {placementStatus || (armedAsset?.attachTo
+          ? phrase('点击墙面安装空调，按 Esc 取消。', 'Click the wall face to mount the AC. Esc to cancel.')
+          : armedAsset
+            ? phrase(`点击户型图放置「${furnitureName(armedAsset)}」，按 Esc 取消。`, `Click the plan to place ${furnitureName(armedAsset)}. Press Esc to cancel.`)
+            : t('选择家具后点击户型图，也可以将家具拖到图中。'))}
       </p>
       {!hasPlan && <button type="button" onClick={() => openEditorView('2d')}>{t('打开 2D 户型图')}</button>}
       <form className="catalog-coordinates" onSubmit={(event) => {
@@ -200,7 +160,7 @@ function LayoutTools() {
         const fields = event.currentTarget.elements
         if (template) placeAt(template, fields.x.valueAsNumber / 100, fields.z.valueAsNumber / 100)
       }}>
-        <p>{template ? `${t('坐标放置')} · ${furnitureName(template)}` : t('选择家具后可按坐标放置。')}</p>
+        <p>{template?.attachTo ? phrase('请在墙面附近选择一点。', 'Enter a point near the chosen wall face.') : template ? `${t('坐标放置')} · ${furnitureName(template)}` : t('选择家具后可按坐标放置。')}</p>
         <label>{t('X（厘米）')}<input ref={coordinates} name="x" type="number" step="any" defaultValue="0" required /></label>
         <label>{t('Z（厘米）')}<input name="z" type="number" step="any" defaultValue="0" required /></label>
         <button disabled={loading || !template}>{t('按坐标放置')}</button>
@@ -209,80 +169,41 @@ function LayoutTools() {
   </section>
 }
 
-function LampPlan({ item, state }) {
-  const render = useFloorplanRender()
-  const [x, , z] = item.position
-  const selecting = useEditor((editor) => editor.mode === 'select' || editor.mode === 'edit')
-  const label = powerLabel(state)
-  if (!render) return null
-  const { unitsPerPixel: scale, sceneRotationDeg } = render
-  return <g transform={`translate(${x} ${z})`} aria-label={`${t('2D 落地灯状态')}: ${label}`}>
-    <circle r={0.29} fill="none" stroke={state?.value ? '#c47a15' : '#2457b8'} strokeWidth={0.025} pointerEvents="none" />
-    <g transform={`rotate(${-sceneRotationDeg}) translate(${scale * 14} ${scale * 12}) scale(${scale})`}>
-      <g className="plan-power" role="button" tabIndex={selecting ? 0 : -1}
-        aria-label={`${t('在 2D 图中选择落地灯')} · ${label}`} aria-description={powerDescription(state)}
-        pointerEvents={selecting ? 'auto' : 'none'}
-        onClick={(event) => selectPlacedItem(item.id, event)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            selectPlacedItem(item.id, event)
-          }
-        }}>
-        <title>{powerDescription(state)}</title>
-        <rect x={0} y={0} width={44} height={21} rx={4} fill={state?.value ? '#ffe7a1' : '#fff'} stroke="#2457b8" />
-        <text x={22} y={14} textAnchor="middle" fontSize={12} fill="#172a3a">{label}</text>
-      </g>
-    </g>
-  </g>
-}
-
-function LampScene({ item, state }) {
-  const [anchor, setAnchor] = useState(null)
-  const selecting = useEditor((editor) => editor.mode === 'select' || editor.mode === 'edit')
-  const liveScale = useLiveNodeOverrides((overrides) => overrides.get(item.id)?.scale)
-  useFrame(() => {
-    const renderedItem = sceneRegistry.nodes.get(item.id) ?? null
-    if (renderedItem !== anchor) setAnchor(renderedItem)
-  })
-  if (!anchor) return null
-  const label = powerLabel(state)
-  const height = item.asset.dimensions[1] * (liveScale ?? item.scale)[1]
-  // Pascal's rendered group already follows the building, level, and live item transform.
-  return createPortal(<>
-    {state?.value && <pointLight position={[0, height * 0.88, 0]} color="#ffc28a" intensity={32} distance={3.2} />}
-    <Html position={[0, height + 0.28, 0]} center style={{ pointerEvents: selecting ? 'auto' : 'none' }}>
-      <button className="scene-power" data-on={Boolean(state?.value)} disabled={!selecting}
-        onClick={(event) => selectPlacedItem(item.id, event)}
-        aria-label={`${t('在 3D 图中选择落地灯')} · ${label}`} title={powerDescription(state)}
-        aria-description={powerDescription(state)}>{label}</button>
-    </Html>
-  </>, anchor)
-}
-
 function DemoEditor() {
   const [language, setLanguage] = useState(savedLanguage)
   function changeLanguage(next) {
     localStorage.setItem(languageKey, next)
     setDocumentLanguage(next)
+    setLocale(next === 'en' ? 'en' : 'zh-CN')
     setLanguage(next)
   }
   const wallMode = useViewer((viewer) => viewer.wallMode)
-  const lamp = useLamp()
+  const devices = useDevices()
+  const lamp = devices.device(deviceId)
+  const ac = devices.device(acDeviceId)
   // Keep deleted bindings in memory so Pascal's undo can restore the same ID.
   const [bindings, setBindings] = useState({})
   const bindingRef = useRef({})
+  // Undefined means loading failed. Only a real 404 permits create-only writes.
+  const revision = useRef(undefined)
+  const [conflict, setConflict] = useState(false)
   const writes = useRef(Promise.resolve())
   const [saveStatus, setSaveStatus] = useState('idle')
   const [hasSaved, setHasSaved] = useState(false)
   const [importError, setImportError] = useState('')
   const importInput = useRef(null)
   const placement = useRef(null)
+  const [wallPlacement, setWallPlacement] = useState(null)
   const [placementStatus, setPlacementStatus] = useState('')
   const [panel, setPanel] = useState('Draw')
   const [loading, setLoading] = useState(true)
   const { selectedNode } = useSelection()
-  const boundItem = useScene((scene) => findBoundLamp(scene.nodes, bindings))
+  const boundItem = useScene((scene) => findBoundItem(scene.nodes, bindings, deviceId))
+  const boundAc = useScene((scene) => findBoundItem(scene.nodes, bindings, acDeviceId))
+  const acWall = useScene((scene) => boundAc && scene.nodes[boundAc.parentId])
+  const placedDevices = [[boundItem, deviceId, lamp], [boundAc, acDeviceId, ac]].filter(([item]) => item)
+  const placedTemplates = placedDevices.map(([item]) => item.asset.id)
+  const selectedDevice = placedDevices.find(([item]) => item.id === selectedNode?.id)
   const boundItemId = boundItem?.id
   const boundAssetSrc = boundItem?.asset.src
   const hasRoom = useScene((scene) => Object.values(scene.nodes).some((node) => node.type === 'zone'))
@@ -294,8 +215,24 @@ function DemoEditor() {
   const activeItem = useEditor((editor) => editor.selectedItem)
   const hasPlan = useEditor((editor) => isViewVisible(editor, '2d'))
   const placingItem = mode === 'build' && tool === 'item'
-  const armedAsset = placingItem && activeItem?.id === placement.current?.asset.id ? placement.current?.asset : null
+  const armedAsset = wallPlacement ??
+    (placingItem && activeItem?.id === placement.current?.asset.id ? placement.current?.asset : null)
   const drawing = mode === 'build' && tool === 'wall'
+
+  // Pascal may restore site mode on a furnished plan, leaving the 2D view empty.
+  // Selecting the level also triggers the editor's fit-to-level viewport.
+  const focused = useRef(false)
+  useEffect(() => {
+    if (loading || focused.current) return
+    const frame = requestAnimationFrame(() => {
+      const levels = Object.values(useScene.getState().nodes).filter((node) => node.type === 'level')
+      if (levels.length !== 1) return
+      useEditor.getState().setPhase('building')
+      selectDefaultBuildingAndLevel()
+      focused.current = true
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [loading])
 
   function updateBindings(next) {
     bindingRef.current = next
@@ -303,17 +240,27 @@ function DemoEditor() {
   }
 
   useEffect(() => {
-    function openCatalog(event) {
-      if (event.key !== 'f' || event.metaKey || event.ctrlKey || event.altKey ||
-          event.defaultPrevented || isTypingTarget(event.target)) return
+    function handleWorkspaceKeys(event) {
+      if (event.key === 'Escape' && wallPlacement) {
+        setWallPlacement(null)
+        setPlacementStatus(t('已取消放置。'))
+        return
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || isTypingTarget(event.target)) return
+      const key = event.key.toLowerCase()
+      if ((key === 'r' || key === 't') && boundAc?.id && useViewer.getState().selection.selectedIds.includes(boundAc.id)) {
+        event.preventDefault()
+        return
+      }
+      if (event.key !== 'f') return
       event.preventDefault()
       cancelDrawing()
-      useEditor.getState().setActiveSidebarPanel(sidebarTabs[0].id)
+      useEditor.getState().setActiveSidebarPanel(sidebarTabs()[0].id)
       setPanel('Catalog')
     }
-    window.addEventListener('keydown', openCatalog, true)
-    return () => window.removeEventListener('keydown', openCatalog, true)
-  }, [])
+    window.addEventListener('keydown', handleWorkspaceKeys, true)
+    return () => window.removeEventListener('keydown', handleWorkspaceKeys, true)
+  }, [boundAc?.id, wallPlacement])
 
   useEffect(() => {
     if (boundAssetSrc !== floorLamp.src) return
@@ -374,11 +321,16 @@ function DemoEditor() {
   }
 
   function canPlace(asset) {
-    return !loading && (asset.id !== floorLamp.id ||
-      !findBoundLamp(useScene.getState().nodes, bindingRef.current))
+    const device = deviceForTemplate(asset.id)
+    return !loading && (!device ||
+      !findBoundItem(useScene.getState().nodes, bindingRef.current, device))
   }
 
   function cancelPlacement() {
+    if (wallPlacement) {
+      setWallPlacement(null)
+      setPlacementStatus(t('已取消放置。'))
+    }
     if (!placement.current) return
     const { asset } = placement.current
     placement.current = null
@@ -394,6 +346,12 @@ function DemoEditor() {
     cancelPlacement()
     if (!canPlace(asset)) return
     openEditorView('2d')
+    if (asset.attachTo === 'wall-side') {
+      useEditor.getState().setMode('select')
+      setWallPlacement(asset)
+      setPlacementStatus('')
+      return
+    }
     // Pascal's item placement tool runs in the 3D pane and accepts plan clicks.
     openEditorView('3d', { beside: true })
     placement.current = { asset, previousNodes: useScene.getState().nodes }
@@ -402,8 +360,10 @@ function DemoEditor() {
     activateCatalogItem(asset)
   }
 
-  function bindLamp(item) {
-    updateBindings({ ...bindingRef.current, [item.id]: deviceId })
+  function bindItem(item) {
+    const device = deviceForTemplate(item.asset.id)
+    if (!device) return
+    updateBindings({ ...bindingRef.current, [item.id]: device })
     setSaveStatus('pending')
   }
 
@@ -412,25 +372,43 @@ function DemoEditor() {
     const levelId = useViewer.getState().selection.levelId ??
       Object.values(scene.nodes).find(({ type }) => type === 'level')?.id
     if (!levelId || !canPlace(asset) || !Number.isFinite(x) || !Number.isFinite(z)) return
+    const mount = asset.attachTo === 'wall-side' ? findWallMount(scene.nodes, levelId, asset, x, z) : null
+    if (asset.attachTo && !mount) {
+      setPlacementStatus(phrase('请靠近一面足够宽的直墙。', 'Choose a point near a straight wall wide enough for the AC.'))
+      return
+    }
     cancelPlacement()
     useEditor.getState().setMode('select')
-    const item = ItemNode.parse({ asset, name: asset.name, position: [x, 0, z] })
-    scene.createNode(item, levelId)
-    if (asset.id === floorLamp.id) bindLamp(item)
+    const item = ItemNode.parse({ asset, name: asset.name, position: [x, 0, z], ...mount })
+    scene.createNode(item, mount?.parentId ?? levelId)
+    bindItem(item)
     selectPlacedItem(item.id)
     setPlacementStatus(phrase(`已放置「${furnitureName(asset)}」。`, `Placed ${furnitureName(asset)}.`))
   }
 
+  function floorplanPoint(event) {
+    const matrix = event.target.closest('svg')?.querySelector('[data-floorplan-scene]')?.getScreenCTM()
+    return matrix && new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+  }
+
+  function placeOnWall(event) {
+    if (!wallPlacement || event.button !== 0) return
+    const point = floorplanPoint(event)
+    if (!point) return
+    event.preventDefault()
+    event.stopPropagation()
+    placeAt(wallPlacement, point.x, point.y)
+  }
+
   function acceptFurnitureDrop(event) {
     if (loading || !event.dataTransfer.types.includes(furnitureDragType)) return
-    const matrix = event.target.closest('svg')?.querySelector('[data-floorplan-scene]')?.getScreenCTM()
-    if (!matrix) return
+    const point = floorplanPoint(event)
+    if (!point) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'copy'
     if (event.type === 'drop') {
       const asset = furnitureById(event.dataTransfer.getData(furnitureDragType))
       if (!asset) return
-      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
       placeAt(asset, point.x, point.y)
     }
   }
@@ -447,7 +425,7 @@ function DemoEditor() {
     // Pascal selects the committed node before exiting its once-only tool.
     if (mode === 'select' && selectedNode?.type === 'item' &&
         selectedNode.asset.id === intent.asset.id && !intent.previousNodes[selectedNode.id]) {
-      if (intent.asset.id === floorLamp.id) bindLamp(selectedNode)
+      bindItem(selectedNode)
       setPlacementStatus(phrase(`已放置「${furnitureName(intent.asset)}」。`, `Placed ${furnitureName(intent.asset)}.`))
     } else {
       setPlacementStatus(t('已取消放置。'))
@@ -455,11 +433,12 @@ function DemoEditor() {
   }, [placingItem, activeItem, hasPlan, boundItem, mode, selectedNode])
 
   const load = useCallback(async () => {
-    const response = await fetch(endpoint, { cache: 'no-store' })
+    const response = await apiFetch(endpoint, { cache: 'no-store' })
     const document = response.ok ? await response.json() : null
     if (!response.ok && response.status !== 404) {
       throw new Error(`Load HTTP ${response.status}`)
     }
+    revision.current = response.ok ? response.headers.get('ETag') ?? undefined : null
     setHasSaved(Boolean(document))
     updateBindings(document?.bindings ?? {})
     openEditorView('2d')
@@ -469,11 +448,16 @@ function DemoEditor() {
   const save = useCallback((scene, options) => {
     const body = JSON.stringify(layoutDocument(scene, bindingRef.current))
     const write = writes.current.catch(() => {}).then(async () => {
-      const response = await fetch(endpoint, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body,
+      if (revision.current === undefined) throw new Error('Unknown layout revision')
+      const guard = revision.current === null ? { 'If-None-Match': '*' } : { 'If-Match': revision.current }
+      const response = await apiFetch(endpoint, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', ...guard }, body,
         keepalive: options?.keepalive && body.length < 48_000,
       })
+      if ([409, 412].includes(response.status)) setConflict(true)
       if (!response.ok) throw new Error(`Save HTTP ${response.status}`)
+      revision.current = response.headers.get('ETag') ?? undefined
+      setConflict(false)
       setHasSaved(true)
     })
     writes.current = write
@@ -516,7 +500,7 @@ function DemoEditor() {
       </div>
       <div className="editor-layout-actions editor-save-actions">
         <span className="editor-save-status" data-state={saveStatus} role="status">
-          {saveStatus === 'saved' && !hasSaved ? t('可保存') : t(saveLabels[saveStatus])}
+          {conflict ? phrase('其他窗口已保存，请先导出草稿再重新加载。', 'Newer save found. Export your draft before reloading.') : saveStatus === 'saved' && !hasSaved ? t('可保存') : t(saveLabels[saveStatus])}
         </span>
         <button className="editor-save" disabled={loading || saveStatus === 'saving'} onClick={saveNow}>
           {saveStatus === 'error' ? t('重试保存') : t('保存户型')}
@@ -525,22 +509,26 @@ function DemoEditor() {
     </div>
     <section className="device-list" aria-label={t('设备列表')}>
       <strong>{t('设备')}</strong>
-      {boundItem ? <ul><li>
-        <button onClick={(event) => selectPlacedItem(boundItem.id, event)}>{t('落地灯')} · {deviceId}</button>
-        <b>{powerLabel(lamp.state)}</b>
-        {lamp.state && <time dateTime={lamp.state.updatedAt}>{lamp.state.updatedAt}</time>}
-      </li></ul> : <span>{t('没有已绑定的设备')}</span>}
+      {placedDevices.length ? <ul>{placedDevices.map(([item, id, device]) => {
+        const status = confirmedStatus(device.states, id === acDeviceId)
+        return <li key={id}>
+          <button onClick={(event) => selectPlacedItem(item.id, event)}>{furnitureName(item.asset)} · {id}</button>
+          <b>{status.summary}</b>
+          {status.updatedAt && <time dateTime={status.updatedAt}>{status.updatedAt}</time>}
+        </li>
+      })}</ul> : <span>{t('没有已绑定的设备')}</span>}
       {importError && <span role="alert">{importError}</span>}
       <div className="connection">
-        <span className="haven-connection" data-connected={lamp.link === 'connected'}>
-          {{ connecting: t('连接中'), connected: t('已连接'), disconnected: t('已断开'), paused: t('已暂停') }[lamp.link]}
+        <span className="haven-connection" data-connected={devices.link === 'connected'}>
+          {{ connecting: t('连接中'), connected: t('已连接'), disconnected: t('已断开'), paused: t('已暂停') }[devices.link]}
         </span>
-        <button type="button" onClick={() => lamp.setPaused(!lamp.paused)}>{lamp.paused ? t('重新连接') : t('暂停实时更新')}</button>
+        <button type="button" onClick={() => devices.setPaused(!devices.paused)}>{devices.paused ? t('重新连接') : t('暂停实时更新')}</button>
       </div>
     </section>
     <div className="pascal-stage" data-place-lamp-on-plan={armedAsset?.id === floorLamp.id || undefined}
-      onDragOver={acceptFurnitureDrop} onDrop={acceptFurnitureDrop}>
-      <LayoutToolsContext.Provider value={{ loading, hasPlan, boundItem, armedAsset, placementStatus, panel, setPanel, drawWalls, startPlacement, cancelPlacement, placeAt }}>
+      data-place-wall-ac={wallPlacement ? true : undefined}
+      onPointerDownCapture={placeOnWall} onDragOver={acceptFurnitureDrop} onDrop={acceptFurnitureDrop}>
+      <LayoutToolsContext.Provider value={{ loading, hasPlan, placedTemplates, armedAsset, placementStatus, panel, setPanel, drawWalls, startPlacement, cancelPlacement, placeAt }}>
         <Editor
           projectId={layoutId}
           locale={language === 'en' ? 'en' : 'zh-CN'}
@@ -552,20 +540,25 @@ function DemoEditor() {
           onSave={save}
           onSaveStatusChange={setSaveStatus}
           onLoaderChange={setLoading}
-          inspectorFooter={boundItem && selectedNode?.id === boundItem.id && <PowerControls item={boundItem}
-            device={bindings[boundItem.id]} lamp={lamp} />}
-          floorplanSceneSlot={boundItem && <LampPlan item={boundItem} state={lamp.state} />}
+          inspectorFooter={selectedDevice && <DeviceControls item={selectedDevice[0]} id={selectedDevice[1]}
+            device={selectedDevice[2]} climate={selectedDevice[1] === acDeviceId} />}
+          floorplanSceneSlot={<>
+            {boundItem && <DevicePlan item={boundItem} point={[boundItem.position[0], boundItem.position[2]]} states={lamp.states} />}
+            {boundAc && acWall?.type === 'wall' && <DevicePlan item={boundAc} point={mountedPlanPosition(boundAc, acWall)}
+              states={ac.states} climate />}
+          </>}
           viewerSceneSlot={<>
             {hasRoom && <>
               {/* Fill the cutaway from its open side while Pascal supplies daylight shadows. */}
               <hemisphereLight args={['#fff3df', '#c7ad8e', 1.75]} />
               <directionalLight position={[3, 6, 4]} color="#fff5e6" intensity={1.1} />
             </>}
-            {boundItem && <LampScene key={boundItem.id} item={boundItem} state={lamp.state} />}
+            {placedDevices.map(([item, id, device]) => <DeviceScene key={item.id} item={item}
+              states={device.states} climate={id === acDeviceId} snapshot={devices.snapshot} />)}
           </>}
         />
       </LayoutToolsContext.Provider>
-      {!loading && hasPlan && !hasGeometry && !drawing && !placingItem && (
+      {!loading && hasPlan && !hasGeometry && !drawing && !placingItem && !wallPlacement && (
         <button className="empty-draw" onClick={() => drawWalls('walls')}>{t('绘制墙体')}</button>
       )}
     </div>
