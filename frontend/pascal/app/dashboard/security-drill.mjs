@@ -10,6 +10,8 @@ export function newDrill() {
   }
 }
 
+const monitors = (mode, sensor) => mode !== 'disarmed' && (mode !== 'home' || sensor !== 'motion')
+
 function record(state, entry) {
   return {...state, log:[entry, ...state.log].slice(0, 24)}
 }
@@ -20,8 +22,10 @@ export function updateDrill(state, {type, now, mode, sensor}) {
   }
   if (type === 'arm' && modes.includes(mode) && (state.phase === 'ready' || mode === 'disarmed')) {
     if (mode === state.mode) return state
+    const source = sensors.find(sensor => state.sensors[sensor] && monitors(mode, sensor)) ?? null
     return record({
-      ...state, mode, phase:'ready', deadline:null, source:null,
+      ...state, mode, phase:source ? 'entry' : 'ready',
+      deadline:source ? now + entryDelay : null, source,
       locked:mode !== 'disarmed', lights:mode === 'night',
     }, {type, now, mode})
   }
@@ -36,7 +40,6 @@ export function updateDrill(state, {type, now, mode, sensor}) {
 
   const active = !state.sensors[sensor]
   const next = record({...state, sensors:{...state.sensors, [sensor]:active}}, {type, now, sensor, active})
-  const monitored = state.mode !== 'disarmed' && (state.mode !== 'home' || sensor !== 'motion')
-  if (!active || !monitored || state.phase !== 'ready') return next
+  if (!active || !monitors(state.mode, sensor) || state.phase !== 'ready') return next
   return {...next, phase:'entry', deadline:now + entryDelay, source:sensor}
 }

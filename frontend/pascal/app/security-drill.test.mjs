@@ -46,3 +46,11 @@ test('Night mode lights the simulation before an incident; reset clears sensors 
   assert.deepEqual(state.sensors, {door:false, window:false, motion:false})
   assert.deepEqual(state.log.map(entry => entry.type), ['reset', 'sensor', 'arm'])
 })
+
+test('Arming with an already tripped monitored sensor starts the countdown', () => {
+  const open = travel(newDrill(), 'sensor', 1_000, {sensor:'door'})
+  const armed = travel(open, 'arm', 2_000, {mode:'away'})
+  assert.equal(armed.phase, 'entry')
+  assert.equal(armed.source, 'door')
+  assert.equal(armed.deadline, 14_000)
+})
