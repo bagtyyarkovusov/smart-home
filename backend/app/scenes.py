@@ -3,14 +3,17 @@
 import asyncio
 import logging
 import sqlite3
+from datetime import UTC, datetime
 from typing import Literal, Self
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.activity import event, timestamp
+from app.auth import account_enabled
 from app.device_config import DEVICE_ROOM, DEVICES, ROOMS
 from app.domain import CapabilityValue, CommandIntent
+from app.presets import PresetBook
 
 
 class Policy(BaseModel):
@@ -41,6 +44,9 @@ class Scene(Policy):
     actions: list[Action] = Field(min_length=1, max_length=32)
     condition: Condition | None = None
 
+    def simulates_sensor(self):
+        return any(a.capability == "occupied" for a in self.actions)
+
     @model_validator(mode="after")
     def check_devices(self) -> Self:
         if self.room and self.room not in ROOMS:
@@ -62,6 +68,10 @@ class Scene(Policy):
 
 class RunRequest(Policy):
     deviceIds: list[str] | None = Field(None, max_length=128)
+
+
+class RestoreRequest(RunRequest):
+    confirm: Literal[True]
 
 
 def presets():
@@ -272,8 +282,25 @@ class SceneStrategy:
         for item in store.policy("scenes", []):
             scene = Scene.model_validate(item)
             self.scenes[scene.id] = scene
+        self.book = PresetBook(store)
         self.runs = store.policy("runs", [])
         self.task = None
+        self.scheduler = None
+
+    def find(self, owner, scene_id):
+        if item := self.book.personal(owner).get(scene_id):
+            return Scene.model_validate(item)
+        return self.scenes.get(scene_id)
+
+    def snapshot(self, owner):
+        personal = self.book.personal(owner)
+        return {
+            "scenes": [*self.scenes.values(), *personal.values()],
+            "personal": list(personal),
+            "schedules": self.book.schedules(owner),
+            "favorites": self.book.favorites(owner),
+            "runs": [run for run in self.runs if run.get("owner", "admin") == owner],
+        }
 
     def save(self, scene: Scene):
         updated = {**self.scenes, scene.id: scene}
@@ -281,6 +308,7 @@ class SceneStrategy:
         self.scenes = updated
 
     def _persist(self, run):
+        personal = run["sceneId"] in self.book.personal(run.get("owner"))
         self.store.persist(
             "runs",
             self.runs,
@@ -288,13 +316,33 @@ class SceneStrategy:
                 "scene",
                 run["status"],
                 run["room"],
-                f"场景 · {run['name']}",
-                f"Scene · {run['english']}",
+                "个人场景" if personal else f"场景 · {run['name']}",
+                "Personal scene" if personal else f"Scene · {run['english']}",
                 runId=run["id"],
             ),
         )
 
+    async def _schedule(self):
+        while True:
+            try:
+                due = self.book.claim_due(
+                    datetime.now(UTC), ready=not self.task or self.task.done()
+                )
+                if due:
+                    owner, key, devices = due
+                    scene = self.find(owner, key)
+                    if (
+                        scene
+                        and account_enabled(self.store, owner)
+                        and not scene.simulates_sensor()
+                    ):
+                        self.start(scene, devices, owner, scheduled=True)
+            except (ValueError, sqlite3.Error):
+                logging.exception("Scheduled scene interrupted")
+            await asyncio.sleep(1)
+
     def recover(self):
+        self.scheduler = asyncio.create_task(self._schedule())
         pending = [run for run in self.runs if run["status"] == "pending"]
         if pending:
             self.task = asyncio.create_task(self._settle_interrupted(pending))
@@ -329,14 +377,63 @@ class SceneStrategy:
             run["status"] = "partial"
         else:
             run["status"] = "failed"
+        if not run.get("restoring"):
+            before = {}
+            for action in run["actions"]:
+                if action["status"] == "succeeded" and "previous" in action:
+                    key = action["deviceId"], action["capability"]
+                    before.setdefault(key, action["previous"])
+            run["restore"] = [
+                {"deviceId": device, "capability": cap, "value": value}
+                for (device, cap), value in reversed(before.items())
+            ]
         self._persist(run)
 
-    def start(self, scene: Scene, devices: list[str] | None):
+    def restore(self, owner, run_id, devices):
+        last = next((r for r in self.runs if r.get("owner") == owner), None)
+        if not last or last["id"] != run_id or not last.get("restore"):
+            raise ValueError("No previous settings available for this run")
+        seen = set()
+        for action in reversed(last["actions"]):
+            key = (action["deviceId"], action["capability"])
+            if action["status"] != "succeeded" or key in seen:
+                continue
+            seen.add(key)
+            if self._value(*key) != action["value"]:
+                raise ValueError("Settings have changed since this run")
+        scene = Scene(
+            id=last["sceneId"],
+            room=last["room"],
+            name="恢复上次设置",
+            english="Restore settings",
+            actions=last["restore"],
+        )
+        return self.start(scene, devices, owner, restoring=True)
+
+    def _value(self, device, capability):
+        return next(
+            state.value
+            for state in self.store.get_device_states(device)
+            if state.capability == capability
+        )
+
+    def start(
+        self,
+        scene: Scene,
+        devices: list[str] | None,
+        owner: str,
+        *,
+        restoring=False,
+        scheduled=False,
+    ):
         if self.task and not self.task.done():
             raise ValueError("A scene is already running")
         run = {
             "id": uuid4().hex,
             "sceneId": scene.id,
+            "owner": owner,
+            "restoring": restoring,
+            "scheduled": scheduled,
             "room": scene.room,
             "name": scene.name,
             "english": scene.english,
@@ -382,6 +479,7 @@ class SceneStrategy:
                 if action["status"] == "skipped":
                     continue
                 device = action["deviceId"]
+                action["previous"] = self._value(device, action["capability"])
                 intent = CommandIntent(
                     action["requestId"], action["capability"], action["value"]
                 )
@@ -405,6 +503,7 @@ class SceneStrategy:
         self._complete(run)
 
     async def stop(self):
-        if self.task:
-            self.task.cancel()
-            await asyncio.gather(self.task, return_exceptions=True)
+        for task in (self.scheduler, self.task):
+            if task:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
