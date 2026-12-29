@@ -1,37 +1,19 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Clone, ContactShadows, Html, OrbitControls, useGLTF } from '@react-three/drei'
-import { CanvasTexture, Color, MathUtils, RepeatWrapping, SRGBColorSpace } from 'three'
+import { Clone, Html, OrbitControls, useGLTF, useTexture } from '@react-three/drei'
+import { CanvasTexture, Color, MathUtils, RepeatWrapping, SRGBColorSpace, Object3D } from 'three'
 import { deviceId } from '../scene.mjs'
-import { lightAt, wallRuns } from './model.mjs'
+import { Appliance } from './appliances'
+import { lightAt, roomWallRuns } from './model.mjs'
 
-function floorTexture(tile) {
+function tileTexture() {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 256
   const ctx = canvas.getContext('2d')
-  ctx.fillStyle = tile ? '#d9d8ce' : '#bd956f'
+  ctx.fillStyle = '#b3b8be'
   ctx.fillRect(0, 0, 256, 256)
-  for (let y = 0; y < 256; y += tile ? 64 : 32) {
-    const height = tile ? 64 : 32
-    for (let x = y % (height * 2) ? -64 : 0; x < 256; x += tile ? 64 : 128) {
-      const width = tile ? 64 : 128
-      const tone = 0.025 + ((x + 64 + y * 3) % 11) * 0.009
-      ctx.fillStyle = `rgba(255,249,233,${tone})`
-      ctx.fillRect(x, y, width - 1, height - 1)
-      ctx.strokeStyle = tile ? '#b8b9af' : '#886246'
-      ctx.lineWidth = tile ? 2 : 1
-      ctx.strokeRect(x, y, width, height)
-      if (!tile) {
-        for (let line = 3; line < height; line += 5) {
-          ctx.strokeStyle = line % 2 ? '#96714c45' : '#ffe8b745'
-          ctx.beginPath()
-          ctx.moveTo(x + 2, y + line)
-          ctx.bezierCurveTo(x + 38, y + line - 2, x + 68, y + line + 3, x + width - 2, y + line)
-          ctx.stroke()
-        }
-      }
-    }
-  }
+  ctx.fillStyle = '#e3e1da'
+  ctx.fillRect(1, 1, 254, 254)
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
   texture.wrapS = texture.wrapT = RepeatWrapping
@@ -39,18 +21,25 @@ function floorTexture(tile) {
   return texture
 }
 
-function Floor({ room, active, onSelect }) {
+function Floor({ room, onSelect }) {
+  const oak = useTexture('/materials/oak.webp')
+  oak.colorSpace = SRGBColorSpace
   const { x, z, w, d, id } = room
   const texture = useMemo(() => {
-    const map = floorTexture(['kitchen', 'bath'].includes(id))
-    map.repeat.set(Math.max(1, w / 1.8), Math.max(1, d / 1.8))
+    const tile = ['kitchen', 'bath'].includes(id)
+    const map = tile ? tileTexture() : oak.clone()
+    map.wrapS = map.wrapT = RepeatWrapping
+    map.anisotropy = 8
+    const size = tile ? .52 : 2.85
+    map.repeat.set(w/size, d/size)
+    map.needsUpdate = true
     return map
-  }, [id, w, d])
+  }, [id, w, d, oak])
   useEffect(() => () => texture.dispose(), [texture])
   return <mesh receiveShadow position={[x + w / 2, 0.005, z + d / 2]} rotation={[-Math.PI / 2, 0, 0]}
-    onClick={(event) => { event.stopPropagation(); onSelect(id) }}>
+    onClick={(event) => { event.stopPropagation(); if (event.delta <= 4) onSelect(id) }}>
     <planeGeometry args={[w, d]} />
-    <meshStandardMaterial map={texture} color={active ? '#e1f6e8' : '#ffffff'} roughness={0.82} />
+    <meshStandardMaterial map={texture} color='#ffffff' roughness={0.82} />
   </mesh>
 }
 
@@ -66,18 +55,19 @@ function FadeLight({ at, color, active, intensity, distance, motion }) {
 function Daylight({ hour, center, radius, motion }) {
   const sky = useRef(null)
   const directional = useRef(null)
-  const backdrop = useRef(new Color('#e8eeeb'))
-  const tint = useMemo(() => ({ day: new Color('#fff4d9'), evening: new Color('#ffb984'), dusk: new Color('#728bb8'),
-    pale: new Color('#e8eeeb'), dark: new Color('#62758b') }), [])
+  const sunTarget = useMemo(() => new Object3D(), [])
+  const backdrop = useRef(new Color('#e7ebf5'))
+  const tint = useMemo(() => ({ day: new Color('#fff6e7'), evening: new Color('#ffb984'), dusk: new Color('#728bb8'),
+    pale: new Color('#e7ebf5'), dark: new Color('#62758b') }), [])
   const target = useMemo(() => new Color(), [])
   const { sun, warm, angle } = lightAt(hour)
   useFrame((_, delta) => {
     const t = motion ? 1 - Math.exp(-5 * delta) : 1
-    sky.current.intensity = MathUtils.lerp(sky.current.intensity, .52 + sun * 1.45, t)
-    directional.current.intensity = MathUtils.lerp(directional.current.intensity, sun * 3.2, t)
+    sky.current.intensity = MathUtils.lerp(sky.current.intensity, .52 + sun * 1.87, t)
+    directional.current.intensity = MathUtils.lerp(directional.current.intensity, sun * 2.78, t)
     directional.current.position.x = MathUtils.lerp(directional.current.position.x, center[0] - Math.cos(angle) * radius * 1.55, t)
     directional.current.position.y = MathUtils.lerp(directional.current.position.y, radius * (.27 + sun * 1.22), t)
-    directional.current.position.z = MathUtils.lerp(directional.current.position.z, center[2] - radius * .90, t)
+    directional.current.position.z = MathUtils.lerp(directional.current.position.z, center[2] - radius * .56, t)
     target.copy(tint.day).lerp(tint.evening, warm * .72)
     directional.current.color.lerp(target, t)
     target.copy(tint.dusk).lerp(tint.day, sun)
@@ -88,9 +78,10 @@ function Daylight({ hour, center, radius, motion }) {
   return <>
     <primitive attach="background" object={backdrop.current} />
     <hemisphereLight ref={sky} args={['#fff4df', '#a5b5bb', 1.9]} />
-    <directionalLight ref={directional} position={[center[0] - radius, radius * 1.3, center[2] - radius]} castShadow
-      shadow-mapSize={[1024, 1024]} shadow-camera-left={-radius * 1.4} shadow-camera-right={radius * 1.4}
-      shadow-camera-top={radius * 1.4} shadow-camera-bottom={-radius * 1.4} shadow-normalBias={.035} />
+    <primitive object={sunTarget} position={center} />
+    <directionalLight target={sunTarget} ref={directional} position={[center[0] - radius, radius * 1.3, center[2] - radius]} castShadow
+      shadow-mapSize={[2048, 2048]} shadow-camera-left={-radius * .79} shadow-camera-right={radius * .79}
+      shadow-camera-top={radius * .79} shadow-camera-bottom={-radius * .79} shadow-normalBias={.014} shadow-bias={-.00016} />
   </>
 }
 
@@ -151,11 +142,44 @@ function Television({ active, motion }) {
   </group>
 }
 
+// Feathered contact at the feet keeps shaded furniture grounded even at night.
+function Footprint({ dimensions: [w,,d], scale = [1,1,1] }) {
+  const shadow = useTexture('/materials/contact.webp')
+  return <mesh position={[0,.019,0]} rotation={[-Math.PI/2,0,0]}>
+    <planeGeometry args={[w*scale[0]+.24,d*scale[2]+.24]} />
+    <meshBasicMaterial transparent opacity={.42} color="#422c26" map={shadow} depthWrite={false}/>
+  </mesh>
+}
+
 function Furniture({ item, linked, lit, onSelect, motion, brightness }) {
   const { scene } = useGLTF(item.asset.src)
+  const grain = useTexture('/materials/timber.jpg')
+  // Share the geometry and texture across repeated furniture.
+  const model = useMemo(() => {
+    const copy = scene.clone()
+    copy.traverse(node => {
+      if (item.asset.id === 'demo-chair' && node.material) {
+        node.material = node.material.clone()
+        node.material.color.multiplyScalar(3)
+        node.material.metalness = 0
+      }
+      if (node.material?.name === 'Timber') {
+        node.material = node.material.clone()
+        node.material.map = grain
+      }
+    })
+    return copy
+  }, [scene, grain, item.asset.id])
   const scale = (item.asset.scale || [1, 1, 1]).map((value, index) => value * (item.scale?.[index] ?? 1))
   return <group position={item.position} rotation={item.rotation} onClick={onSelect}>
-    <Clone object={scene} scale={scale} castShadow receiveShadow />
+    {item.position[1] === 0 && item.asset.id !== 'rug' &&
+      <Footprint dimensions={item.asset.dimensions} scale={item.scale} />}
+    {item.asset.id === 'coffee-table' && <group position={[0,.39,0]}>
+      <Box at={[.21,.017,0]} size={[.235,.034,.32]} color="#40567c"/>
+      <Box at={[.21,.046,0]} size={[.21,.024,.3]} color="#ece4d6"/>
+      <mesh position={[-.23,.043,.048]} castShadow><cylinderGeometry args={[.06,.05,.086,24]}/><meshStandardMaterial color="#c87343"/></mesh>
+    </group>}
+    <Clone object={model} scale={scale} castShadow receiveShadow />
     {linked && <FadeLight color="#ffbb68" at={[0, item.asset.dimensions[1] * .83, 0]} active={lit} intensity={27 * (brightness ?? 100) / 100} distance={4} motion={motion} />}
   </group>
 }
@@ -168,16 +192,28 @@ function Box({ at, size, color, emissive, opacity = 1 }) {
   </mesh>
 }
 
-function InteriorWall({ wall, openings, fullWalls }) {
-  const { angle, runs } = wallRuns(wall, openings)
-  const height = Math.min(wall.height ?? 2.4, fullWalls ? 2.4 : 1.72)
+function InteriorWall({ wall, openings, fullWalls, focus, plan }) {
+  const { angle, runs } = roomWallRuns(wall, openings, focus)
+  if (!runs.length) return null
+  const areas = focus ? [focus] : plan.rooms
+  const front = wall.start[1] === wall.end[1] && areas.some(area =>
+    Math.abs(wall.start[1] - (area.z+area.d)) < .001 && (!['hall','living','kitchen','bath'].includes(area.id) || focus))
+  const cut = !fullWalls && plan.expanded && (front ||
+    (focus?.id === 'bath' && wall.start[0] === focus.x && wall.end[0] === focus.x))
+  const hasAC = wall.id === 'wall_dashboard_12'
+  const height = Math.min(wall.height ?? 2.4, fullWalls ? 2.4 : hasAC ? 2.23 : 1.8)
   const thickness = wall.thickness || .13
-  const paint = '#e8e3d7'
+  const paint = '#f5efe5'
   return <group position={[wall.start[0], 0, wall.start[1]]} rotation={[0, -angle, 0]}>
     {runs.map(({ from, to, opening }) => {
       const width = to - from
       const mid = (from + to) / 2
-      if (!opening) return <Box key={from} at={[mid, height / 2, 0]} size={[width, height, thickness]} color={paint} />
+      if (cut) return opening?.type === 'door' ? null :
+        <Box key={from} at={[mid,.082,0]} size={[width,.164,thickness]} color={paint} />
+      if (!opening) return <group key={from}>
+        <Box at={[mid, height / 2, 0]} size={[width, height, thickness]} color={paint} />
+        <Box at={[mid,.064,0]} size={[width,.126,thickness+.026]} color="#d8c5af" />
+      </group>
       if (opening.type === 'door') {
         const side = opening.swingDirection === 'outward' ? -1 : 1
         const right = opening.hingesSide === 'right'
@@ -212,8 +248,8 @@ function RobotVacuum({ active, motion }) {
   const phase = useRef(0)
   useFrame((_, delta) => {
     if (active && motion) phase.current += delta * .95
-    const targetX = active && motion ? .63 * Math.sin(phase.current) : 0
-    const targetZ = active && motion ? -.30 * (1 - Math.cos(phase.current)) : 0
+    const targetX = active && motion ? -.49 * (1 - Math.cos(phase.current)) : 0
+    const targetZ = active && motion ? -.09 * (1 - Math.cos(phase.current)) : 0
     robot.current.position.x = motion ? MathUtils.damp(robot.current.position.x, targetX, 5, delta) : targetX
     robot.current.position.z = motion ? MathUtils.damp(robot.current.position.z, targetZ, 5, delta) : targetZ
     robot.current.rotation.y = phase.current * .65
@@ -258,7 +294,7 @@ function WifiRouter({ active }) {
   </group>
 }
 
-function Fixture({ control, overlay, motion, showControl }) {
+function Fixture({ control, overlay, motion, showControl, hideCurtain }) {
   const lamp = control.id === deviceId
   const climate = control.type === 'Climate'
   const curtains = control.type === 'Curtains'
@@ -279,13 +315,10 @@ function Fixture({ control, overlay, motion, showControl }) {
     {hood && <KitchenHood active={control.active} speed={control.speed} motion={motion} />}
     {router && <WifiRouter active={control.active} />}
     {tv && <Television active={control.active} motion={motion} />}
-    {curtains && <Curtain control={control} motion={motion} />}
-    {!climate && !lamp && !curtains && !tv && !vacuum && !hood && !router && <mesh position={[0, control.yOffset, 0]} castShadow>
-      <cylinderGeometry args={[.14, .14, .07, 24]} />
-      <meshStandardMaterial color={control.active ? '#ead6ad' : '#bdbdb6'} emissive={control.active ? '#f1ad53' : '#000000'} emissiveIntensity={.45} />
-    </mesh>}
-    {control.type === 'Light' && !lamp && <FadeLight at={[0, -.2, 0]} color="#f5cb91" active={control.active} intensity={11 * (control.brightness ?? 100)/100} distance={3} motion={motion} />}
-    {showControl && <DeviceControl control={control} overlay={overlay} position={tv ? [.3, .42, -.29] : undefined} />}
+    {curtains && !hideCurtain && <Curtain control={control} motion={motion} />}
+    {!climate && !lamp && !curtains && !tv && !vacuum && !hood && !router && <Appliance control={control} motion={motion} />}
+    {control.type === 'Light' && !lamp && <FadeLight at={[0, control.position[1] < 1 ? .33 : -.2, .16]} color="#f5cb91" active={control.active} intensity={11 * (control.brightness ?? 100)/100} distance={3} motion={motion} />}
+    {showControl && <DeviceControl control={control} overlay={overlay} position={tv ? [.3, .42, -.29] : [0, control.labelHeight || 0, 0]} />}
   </group>
 }
 
@@ -306,47 +339,79 @@ function DeviceControl({ control, overlay, position }) {
     </Html>
 }
 
-function FitCamera() {
+function FitCamera({ center, w, d, room, orbit }) {
   const camera = useThree((state) => state.camera)
   const { width, height } = useThree((state) => state.size)
+  const [x,y,z] = center
   useEffect(() => {
-    if (!height) return
-    const aspect = width / height
-    camera.fov = Math.min(62, 42 + Math.max(0, 1.22 - aspect) * 27)
+    if (!height || !width || !orbit.current) return
+    const yaw = room === 'living' ? .38 : room === 'bath' ? -.23 : room === 'study' ? -.47 : room ? -.31 : .14
+    const pitch = room ? .71 : .81
+    const a = Math.abs(Math.sin(yaw)), b = Math.cos(yaw)
+    const span = w*b + d*a
+    const depth = d*b + w*a
+    const elevation = depth*Math.sin(pitch) + (room === 'study' ? 2.3 : 1.88)*Math.cos(pitch)
+    camera.zoom = Math.min(width/span, height/elevation) * .91
+    const distance = Math.max(w,d,3)*1.6
+    camera.position.set(x+Math.sin(yaw)*Math.cos(pitch)*distance,
+      y+Math.sin(pitch)*distance,z+b*Math.cos(pitch)*distance)
+    orbit.current.target.set(x,y,z)
+    orbit.current.update()
     camera.updateProjectionMatrix()
-  }, [camera, width, height])
+  }, [camera, width, height, x, y, z, d, w, room, orbit])
   return null
 }
 
-export default function HomeScene({ plan, room, selectRoom, bindings, lampOn, controls, hour, fullWalls, motion, t, showLabels }) {
-  const { x, z, w, d } = plan
+export default function HomeScene({ plan, room, selectRoom, bindings, lampOn, controls, hour, fullWalls, motion, t, showLabels, language }) {
+  const focus = plan.sample && room !== 'hall' && plan.rooms.find(r => r.id === room)
+  const { x, z, w, d } = focus || plan
   const radius = Math.max(w, d, 3)
-  const center = [x + w / 2, 0, z + d / 2]
+  const center = [x + w / 2, room === 'study' ? 1.02 : .86, z + d / 2]
   const overlay = useRef(null)
+  const orbit = useRef(null)
   const lamp = controls.find(({ id }) => id === deviceId)
+  const roomLabels = plan.sample && showLabels && !focus
+  const areas = focus ? [focus] : plan.rooms
   return <div className="home-scene">
     <div className="home-scene-overlay" ref={overlay} />
-    <Canvas key={`${x},${z},${w},${d}`} dpr={[1, 1.75]} shadows camera={{
-    position: [center[0] + radius * .56, radius * 1.28, center[2] + radius * .76], fov: 42,
-    near: .05, far: radius * 30,
-  }} fallback={<p className="home-no-webgl">{t('浏览器无法启动 3D。可以切换到 2D 户型图。')}</p>}>
-    <FitCamera />
-    <Daylight {...{ hour, center, radius, motion }} />
-    <OrbitControls target={center} minDistance={radius * .45} maxDistance={radius * 2.8}
+    <Canvas orthographic dpr={[1, 2]} shadows camera={{position:[6,12,12], near:.05, far:250}}
+      fallback={<p className="home-no-webgl">{t('浏览器无法启动 3D。可以切换到 2D 户型图。')}</p>}>
+    <OrbitControls ref={orbit} minZoom={3} maxZoom={1200}
       minPolarAngle={.05} maxPolarAngle={Math.PI * .48} makeDefault />
-    {plan.rooms.map((area) => <Box key={area.id} at={[area.x + area.w / 2, -.133, area.z + area.d / 2]}
-      size={[area.w, .24, area.d]} color="#8a8e86" />)}
-    <ContactShadows position={[center[0], -.26, center[2]]} opacity={.42} scale={radius * 2.5} blur={2.1} far={3} frames={1} />
-    {plan.rooms.map((entry) => <Floor key={entry.id} room={entry} active={entry.id === room} onSelect={selectRoom} />)}
+    <FitCamera {...{center, w, d, orbit}} room={focus?.id} />
+    <Daylight {...{ hour, center, radius, motion }} />
+    {areas.map((area) => <Box key={area.id} at={[area.x + area.w / 2, -.133, area.z + area.d / 2]}
+      size={[area.w, .24, area.d]} color="#798298" />)}
+    <mesh position={[center[0],-.27,center[2]]} rotation={[-Math.PI/2,0,0]} receiveShadow>
+      <planeGeometry args={[radius*4,radius*4]}/>
+      <shadowMaterial transparent opacity={.073}/>
+    </mesh>
+    {areas.map((entry) => <Floor key={entry.id} room={entry} onSelect={selectRoom} />)}
     {plan.walls.map((wall) => <InteriorWall key={wall.id} wall={wall} openings={plan.openingsByWall.get(wall.id)}
-      fullWalls={fullWalls} />)}
+      focus={focus} plan={plan} fullWalls={fullWalls} />)}
     {plan.items.filter(({ asset }) => asset?.src?.startsWith('/models/')).map((item) => {
       const linked = bindings[item.id] === deviceId
+      const [px,,pz] = item.position
+      const area = areas.find(r => px >= r.x && px <= r.x+r.w && pz >= r.z && pz <= r.z+r.d)
+      if (focus && !area) return null
       return <Suspense key={item.id} fallback={null}>
-        <Furniture brightness={lamp?.brightness} item={item} linked={linked} motion={motion} lit={linked && lampOn} onSelect={linked ? (event) => { event.stopPropagation(); lamp?.select() } : undefined} />
+        <Furniture brightness={lamp?.brightness} item={item} linked={linked} motion={motion} lit={linked && lampOn}
+          onSelect={event => {
+            event.stopPropagation()
+            if (event.delta > 4) return
+            if (linked) lamp?.select()
+            else if (area) selectRoom(area.id)
+          }} />
       </Suspense>
     })}
-    {controls.map((control) => <Fixture key={control.id} control={control} overlay={overlay} motion={motion} showControl={showLabels && (!room || room === control.room)} />)}
+    {roomLabels && areas.filter(r=>r.id!=='hall').map(r=>
+      <Html key={r.id} position={[r.x+r.w/2,.81,r.z+r.d/2]} portal={overlay} center zIndexRange={[20,0]}>
+        <button className="home-device-marker room-marker" onClick={()=>selectRoom(r.id)}>
+          {language==='en'?r.english:r.name}
+        </button>
+      </Html>)}
+    {controls.filter(c => !focus || c.room === room).map((control) =>
+      <Fixture hideCurtain={plan.expanded && !fullWalls && control.id === 'shade'} key={control.id} control={control} overlay={overlay} motion={motion} showControl={showLabels && !roomLabels && (!room || room === control.room)} />)}
     </Canvas>
   </div>
 }

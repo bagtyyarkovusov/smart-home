@@ -1,9 +1,5 @@
 export default function BrandMark() {
-  return <svg aria-hidden="true" className="haven-brand-mark" viewBox="0 0 36 36" fill="none">
-    <rect x=".5" y=".5" width="35" height="35" rx="11" fill="#b9ead3" />
-    <path d="m8 17 10-8 10 8v9h-7v-6h-6v6H8v-9Z" stroke="#193b36" strokeWidth="1.7" strokeLinejoin="round" />
-    <path d="M14.4 16.7c2.1-2 5.1-2 7.2 0m-5.4 1.5a2.6 2.6 0 0 1 3.6 0" stroke="#358273" strokeWidth="1.2" strokeLinecap="round" />
-  </svg>
+  return <img src="/haven.svg" alt="" className="haven-brand-mark" />
 }
 
 export function HavenBrand({ language, label }) {

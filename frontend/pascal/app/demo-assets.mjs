@@ -1,0 +1,20 @@
+export const demoAssets = [
+  ['demo-foliage', '绿萝盆栽', [.68, .94, .70]],
+  ['demo-bed', '双人床', [1.68, 1.06, 2.18]],
+  ['demo-kitchen', '厨房橱柜', [2.46, 1.16, .66]],
+  ['demo-media-console', '电视柜', [1.7, .47, .46]],
+  ['demo-sofa', '三人布艺沙发', [2.46, .90, .94]],
+  ['demo-desk', '书桌', [1.54, 1.03, .68]],
+  ['demo-bookcase', '书柜', [1.205, 1.82, .34]],
+  ['demo-dining-table', '餐桌', [1.25, .79, .77]],
+  ['demo-chair', '靠背椅', [.49, .89, .50]],
+  ['demo-sideboard', '储物边柜', [1.28, .91, .38]],
+  ['demo-print', '装饰画', [.82, .58, .045]],
+  ['demo-poster', '书房海报', [.49, .64, .04]],
+  ['demo-basin', '浴室洗手台', [.88, 1.55, .51]],
+  ['demo-toilet', '坐便器', [.46, .77, .68]],
+  ['demo-shower', '淋浴区', [.92, 1.8, .94]],
+  ['demo-single-bed', '单人床', [1.03, .87, 1.98]],
+].map(([id, name, dimensions]) => ({
+  id, name, dimensions, category: 'furniture', thumbnail: `/thumbnails/${id}.webp`, src: `/models/${id}.glb`,
+}))

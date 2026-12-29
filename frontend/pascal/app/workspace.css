@@ -131,63 +131,63 @@ body { font-family: var(--font-sans); }
 }
 
 .workspace {
-  --background:#f8fcfa;
+  --background:#f9faff;
   --foreground:var(--haven-ink);
   --card:#fff;
-  --card-foreground:#1e3439;
-  --popover:#f8fcfa;
-  --popover-foreground:#1e3439;
-  --primary:#086d64;
+  --card-foreground:#202943;
+  --popover:#f9faff;
+  --popover-foreground:#202943;
+  --primary:#4748c4;
   --primary-foreground:#fff;
-  --secondary:#e5f0ed;
-  --secondary-foreground:#274b44;
-  --muted:#eaf2ef;
-  --muted-foreground:#516c67;
-  --accent:#d7eee6;
-  --accent-foreground:#194e42;
+  --secondary:#eff1fb;
+  --secondary-foreground:#202943;
+  --muted:#f3f5fa;
+  --muted-foreground:#535f7a;
+  --accent:#e3e7ff;
+  --accent-foreground:#383ba5;
   --border:var(--haven-outline);
-  --input:#cfdfdc;
-  --ring:#087f75;
+  --input:#d0d7e7;
+  --ring:#4748c4;
   background:var(--haven-canvas); color:var(--foreground);
 }
 .workspace .dark {
-  --background:#172d33; --foreground:#e8f5ee;
-  --card:#213c42; --card-foreground:#e8f5ee;
-  --popover:#203b40; --popover-foreground:#e8f5ee;
-  --primary:#b9ead3; --primary-foreground:#15382e;
-  --secondary:#29474d; --secondary-foreground:#d7eee4;
-  --accent:#2b5553; --accent-foreground:#e5f9ee;
-  --muted:#254147; --muted-foreground:#b1ccc5;
-  --border:#3a575a; --input:#416063; --ring:#7bc8ac;
+  --background:#202943; --foreground:#f3f5fa;
+  --card:#202943; --card-foreground:#f3f5fa;
+  --popover:#202943; --popover-foreground:#f3f5fa;
+  --primary:#cdd6ff; --primary-foreground:#202943;
+  --secondary:#373f69; --secondary-foreground:#e3e7ff;
+  --accent:#373f69; --accent-foreground:#e5f9ee;
+  --muted:#202943; --muted-foreground:#aab6d0;
+  --border:#535f7a; --input:#535f7a; --ring:#abb7f4;
 }
 .workspace .editor-header { flex:none; padding-block:9px; }
 .editor-heading, .editor-header-actions, .editor-layout-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-.editor-heading h1 { padding-left:16px; border-left:1px solid #547077; color:#deeee8; font-size:16px; font-weight:700; }
-.editor-back { color:#e0ebe7; font-size:13px; padding:6px 8px; border-radius:6px; text-decoration:none; }
-.editor-back:hover { background:#2a464c; }
+.editor-heading h1 { padding-left:16px; border-left:1px solid #535f7a; color:#e2e6f1; font-size:16px; font-weight:700; }
+.editor-back { color:#e2e6f1; font-size:13px; padding:6px 8px; border-radius:6px; text-decoration:none; }
+.editor-back:hover { background:#303d65; }
 .workspace .host-bar {
   justify-content:space-between; flex-wrap:wrap; min-height:44px;
-  padding:7px clamp(12px,4vw,62px); background:#f8fcfa;
+  padding:7px clamp(12px,4vw,62px); background:#f9faff;
 }
-.workspace .host-bar :is(select,button) { border:1px solid #c8d9d6; border-radius:8px; background:#fff; padding:5px 9px; }
+.workspace .host-bar :is(select,button) { border:1px solid #d0d7e7; border-radius:8px; background:#fff; padding:5px 9px; }
 .workspace .host-bar .editor-save { background:var(--haven-accent); border-color:var(--haven-accent); color:#fff; font-weight:700; }
-.editor-save-status { background:#e8f1ee; color:#47655e; border-radius:7px; padding:4px 8px; font-size:12px; }
+.editor-save-status { background:#eff1fb; color:#535f7a; border-radius:7px; padding:4px 8px; font-size:12px; }
 .editor-save-status[data-state="error"] { background:#fff0ed; color:#973522; }
 .workspace .device-list {
   min-height:36px; flex-wrap:wrap; padding:5px clamp(12px,4vw,62px);
-  background:#edf5f2; color:#3e5b56;
+  background:#f3f5fa; color:#535f7a;
 }
-.workspace .device-list button { color:#086d64; }
+.workspace .device-list button { color:#4748c4; }
 .workspace .device-list .connection button { text-decoration:none; padding:3px 6px; border-radius:7px; }
-.workspace .device-list .connection button:hover { background:#d5eae3; }
-.workspace .pascal-stage { margin:8px 12px; border:1px solid #c9dcd6; border-radius:14px; overflow:hidden; background:#f5faf8; }
-.workspace .furniture-tools { background:#f5faf8; color:#214039; }
+.workspace .device-list .connection button:hover { background:#e3e7ff; }
+.workspace .pascal-stage { margin:8px 12px; border:1px solid #d0d7e7; border-radius:14px; overflow:hidden; background:#f9faff; }
+.workspace .furniture-tools { background:#f9faff; color:#202943; }
 .workspace .furniture-tools button[aria-pressed=true] { color:#174da3; background:#e7f0ff; border-color:#2457b8; }
-.workspace .furniture-templates button:not(:disabled):hover { border-color:#087f75; }
+.workspace .furniture-templates button:not(:disabled):hover { border-color:#4748c4; }
 .workspace .furniture-templates button { background:white; border-radius:8px; }
-.workspace .catalog-thumbnail { background:#e7f0ed; border-radius:6px; }
+.workspace .catalog-thumbnail { background:#eff1fb; border-radius:6px; }
 .workspace .empty-draw { background:var(--haven-accent); color:white; }
-.workspace .power-panel { background:#eaf5f1; }
+.workspace .power-panel { background:#f3f5fa; }
 .workspace :is(.host-bar,.furniture-tools,.device-list,.power-panel) :is(button,select,input):focus-visible,
 .workspace .empty-draw:focus-visible { outline-color:#2457b8; }
 @media (max-width:650px) {
@@ -209,12 +209,12 @@ body { font-family: var(--font-sans); }
   display: flex; flex-wrap: wrap; gap: 2px 8px; justify-content: space-between; align-items: baseline;
   width: 100%; margin-top: 5px; background: white; padding: 8px; text-align: left; overflow-wrap: anywhere;
 }
-.workspace .inventory-items button[aria-expanded=true] { border-color: #087f75; background: #d3eee4; }
-.workspace .inventory-form { display: grid; gap: 7px; padding: 9px; background: #e6f2ed; }
+.workspace .inventory-items button[aria-expanded=true] { border-color: #4748c4; background: #e3e7ff; }
+.workspace .inventory-form { display: grid; gap: 7px; padding: 9px; background: #eff1fb; }
 .workspace .inventory-form input, .workspace .inventory-form select { background: white; }
 .workspace .inventory-form button[type=submit], .workspace .power-actions button[aria-pressed=true] {
   color: white; background: var(--haven-accent); border-color: var(--haven-accent);
 }
 .workspace .inventory-form .remove { color: #942d22; background: #fff9f7; }
-.workspace .power-actions button[aria-pressed=false] { background: white; color: #214039; }
+.workspace .power-actions button[aria-pressed=false] { background: white; color: #202943; }
 .workspace .power-panel time, .workspace .device-list time { font-variant-numeric: tabular-nums; font-size: 12px; }

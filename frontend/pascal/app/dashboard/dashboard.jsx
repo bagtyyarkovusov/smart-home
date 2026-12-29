@@ -39,8 +39,8 @@ function Plan({ plan, mode, room, selectRoom, lampOn, bindings, controls, hour, 
     {plan.rooms.map((r) => <g key={r.id} role="button" tabIndex="0" aria-label={localizedName(r, language)}
       onClick={() => selectRoom(r.id)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectRoom(r.id) } }}>
       <rect x={r.x} y={r.z} width={r.w} height={r.d} fill={['kitchen', 'bath'].includes(r.id) ? 'url(#plan-tile)' : 'url(#plan-wood)'} />
-      {r.id === room && <rect x={r.x + .075} y={r.z + .075} width={Math.max(0, r.w - .15)} height={Math.max(0, r.d - .15)} fill="#a0bfaa" fillOpacity=".22" stroke="#43836f" strokeWidth=".03" />}
-      <text x={r.x + .22} y={r.z + .48} fontWeight="700" fontSize=".24" fill="#3f473f">{localizedName(r, language)}</text>
+      {r.id === room && <rect x={r.x + .075} y={r.z + .075} width={Math.max(0, r.w - .15)} height={Math.max(0, r.d - .15)} fill="#a4abfc" fillOpacity=".22" stroke="#4748c4" strokeWidth=".03" />}
+
     </g>)}
     <PlanLight {...{ plan, hour, controls }} />
     <g filter="url(#plan-furniture-shadow)">
@@ -54,6 +54,9 @@ function Plan({ plan, mode, room, selectRoom, lampOn, bindings, controls, hour, 
     })}
     </g>
     {plan.walls.map((wall) => <PlanWall key={wall.id} wall={wall} openings={plan.openingsByWall.get(wall.id)} t={t} />)}
+    {plan.rooms.map(r => <text key={r.id} pointerEvents="none" x={r.x+r.w/2} y={r.z+r.d*.69}
+      paintOrder="stroke" stroke="#fffaf4" strokeWidth=".11" fontWeight="700" fontSize=".24" textAnchor="middle"
+      fill="#26304a">{localizedName(r, language)}</text>)}
     {controls.map((control) => <PlanDevice key={control.id} control={control} language={language} />)}
   </svg>
 }
@@ -191,7 +194,7 @@ export default function Dashboard() {
       item?.scrollIntoView({block:'nearest'})
     })
   }
-  const controls = devices.map(d=>({...d,yOffset:-.24,label:room===d.room||selected===d.id,
+  const controls = devices.map(d=>({...d,label:room===d.room||selected===d.id,
     select:()=>focusDevice(d),status:[d.status,d.result].filter(Boolean).join(' · ')}))
   const filters = <select aria-label={t('按房间筛选')} value={room} onChange={e=>{setRoom(e.target.value);setSelected('')}}>
     <option value="">{t('全屋')}</option>{filterRooms.map(r=><option key={r.id} value={r.id}>{describe(r)}</option>)}
@@ -246,19 +249,19 @@ export default function Dashboard() {
         </section>
         <div className="dash-grid">
           <section className="dash-panel dash-plan" data-full={full}>
-            <header><div><h2>{t('户型图')}</h2><small>{saved?t('已保存的户型'):t('示例户型')}</small></div>
+            <header><div><h2>{room && room!=='hall' && mode==='3D' && plan.sample ? roomName(room) : t('户型图')}</h2><small>{saved?t('已保存的户型'):t('示例户型')}</small></div>
               <div className="dash-tools">
                 {['2D','3D'].map(view=><button key={view} aria-pressed={mode===view} onClick={()=>setMode(view)}>{view}</button>)}
                 {mode==='3D'?<>
                   <button aria-pressed={fullWalls} onClick={()=>setFullWalls(!fullWalls)}>{t(fullWalls?'完整墙体':'剖切墙体')}</button>
-                  <button aria-pressed={showLabels} onClick={()=>setShowLabels(!showLabels)}>{say('设备标签','Labels')}</button>
+                  <button aria-pressed={showLabels} onClick={()=>setShowLabels(!showLabels)}>{say(plan.sample && (!room || room==='hall') ? '房间标签' : '设备标签','Labels')}</button>
                 </>:<>
                   <button disabled={zoom<=75} aria-label={t('缩小')} onClick={()=>setZoom(zoom-25)}>−</button>
                   <button onClick={()=>setZoom(100)}>{zoom}%</button>
                   <button disabled={zoom>=200} aria-label={t('放大')} onClick={()=>setZoom(zoom+25)}>+</button>
                 </>}
                 <button aria-expanded={lighting} onClick={()=>setLighting(!lighting)}><Sun size={16}/>{timeLabel(hour)}</button>
-                <button aria-label={say('适配视图','Fit view')} onClick={()=>{setFit(fit+1);setZoom(100)}}><Scan size={17}/></button>
+                <button aria-label={say('适配视图','Fit view')} onClick={()=>{setFit(fit+1);setZoom(100);selectRoom('')}}><Scan size={17}/></button>
                 <button aria-label={say('全屏','Fullscreen')} aria-pressed={full} onClick={()=>setFull(!full)}>{full?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button>
               </div>
             </header>
@@ -271,7 +274,11 @@ export default function Dashboard() {
               <Plan key={fit} {...{plan,mode,room,selectRoom,controls,hour,fullWalls,motion,language,t,showLabels}}
                 lampOn={controls.find(d=>d.id===deviceId)?.active} bindings={doc.bindings}/>
             </div></div>
-            <footer>{mode==='2D'?t('点击房间筛选设备，点击设备标记定位控制项。'):say('拖动旋转，滚动缩放。选择房间可筛选设备。','Drag to orbit, scroll to zoom. Select a room to filter devices.')}</footer>
+            <footer>{plan.sample ? <div className="room-strip" role="group" aria-label={say('房间视图','Room views')}>
+              <button aria-pressed={!room} onClick={()=>selectRoom('')}>{t('全屋')}</button>
+              {plan.rooms.filter(r=>r.id!=='hall').map(r=>
+                <button key={r.id} aria-pressed={room===r.id} onClick={()=>selectRoom(r.id)}>{describe(r)}</button>)}
+            </div> : mode==='2D'?t('点击房间筛选设备，点击设备标记定位控制项。'):say('拖动旋转，滚动缩放。','Drag to orbit, scroll to zoom.')}</footer>
           </section>
           <section className="dash-panel dash-list"><header><h2>{t('房间设备')} · {visible.length}</h2>{filters}</header>
             <div>{cards.length?cards:<p>{say('此处暂无设备','No devices here')}</p>}</div>

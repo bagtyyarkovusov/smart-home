@@ -2,12 +2,12 @@ import { curtainMount, devices } from './model.mjs'
 import { deviceId, acDeviceId, curtainId, findBoundItem, mountedPlanPosition } from '../scene.mjs'
 
 const positions = {
-  tv: [4.70, 1.32, 1.49], outlet: [.4, .5, 3.05], presence: [2.48, 1.55, .16],
-  vacuum: [3.54, .42, 3.42], hood: [5.72, 1.84, .28], router: [.79, 1.24, 4.61],
-  'kitchen-light': [7, 1.32, 1.35], 'guest-light': [9.57, 1.26, 5.70],
-  'bath-light': [9.63, 1.42, 3.06], 'bed-light': [7.17, 1.03, 5.63],
-  exhaust:[10.36,1.93,2.65], dehumidifier:[8.46,.54,3.25], humidifier:[4.05,.58,6.76],
-  heater:[1.62,.59,6.7], fan:[7.8,1.98,2.26],
+  tv: [4.70, 1.334, 1.49], outlet: [.096, .43, 2.48], presence: [3.99, 1.45, .096],
+  vacuum: [3.17, .42, 3.57], hood: [5.72, 1.84, .29], router: [.494, 1.079, 4.36],
+  'kitchen-light': [7.61, 1.46, .107], 'guest-light': [9.60, .45, 5.61],
+  'bath-light': [8.56, 1.48, 1.707], 'bed-light': [7.16, .45, 5.62],
+  exhaust: [10.49, 1.44, 3.72], dehumidifier: [8.414, .006, 2.09],
+  humidifier: [3.48, .006, 7.68], heater: [2.46, .006, 5.19], fan: [7.89, 1.44, 2.26],
 }
 
 export function placedDevices(document, plan, registry = {}) {
@@ -37,7 +37,9 @@ export function placedDevices(document, plan, registry = {}) {
       const mount = curtainMount(plan, device)
       return mount ? [{...device, mount, position:mount.position}] : []
     }
-    const position = positions[id] ?? [room.x+room.w/2, 1, room.z+room.d/2]
-    return [{...device,position}]
+    // The original four-room layout has no hallway and ends at z=7.
+    const position = (!plan.expanded && id === 'humidifier' ? [3.48,.006,6.54] : positions[id]) ?? [room.x+room.w/2, 1, room.z+room.d/2]
+    const labelHeight = device.type === 'Appliance' || device.type === 'Light' ? (position[1] < .5 ? .78 : .24) : 0
+    return [{...device,position,labelHeight}]
   })
 }

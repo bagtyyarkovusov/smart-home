@@ -54,11 +54,11 @@ export function FurnitureSymbol({ asset, lamp, lampOn }) {
     <rect x={-width / 2} y={-depth / 2} width={width} height={depth} rx=".045" fill="url(#plan-rug)" stroke="#a66d4b" strokeWidth=".052" />
     <rect x={-width / 2 + .075} y={-depth / 2 + .075} width={width - .15} height={depth - .15} rx=".025" fill="none" stroke="#ce9d72" strokeWidth=".019" />
   </g>
-  if (id === 'demo-sofa') return <g stroke="#48655d" strokeWidth=".024">
-    <rect x="-1.23" y="-.47" width="2.46" height=".94" rx=".1" fill="#77978b" />
-    <rect x="-1.16" y="-.45" width="2.32" height=".24" rx=".07" fill="#658377" />
-    {[-.66, 0, .66].map((x) => <rect key={x} x={x - .319} y="-.20" width=".638" height=".59" rx=".06" fill="#94afa3" />)}
-    {[-1.12, 1.12].map((x) => <rect key={x} x={x - .10} y="-.32" width=".20" height=".72" rx=".055" fill="#64877b" />)}
+  if (id === 'demo-sofa') return <g stroke="#344566" strokeWidth=".024">
+    <rect x="-1.23" y="-.47" width="2.46" height=".94" rx=".1" fill="#7791ac" />
+    <rect x="-1.16" y="-.45" width="2.32" height=".24" rx=".07" fill="#556b8a" />
+    {[-.66, 0, .66].map((x) => <rect key={x} x={x - .319} y="-.20" width=".638" height=".59" rx=".06" fill="#9cb1ce" />)}
+    {[-1.12, 1.12].map((x) => <rect key={x} x={x - .10} y="-.32" width=".20" height=".72" rx=".055" fill="#587099" />)}
     <rect x="-.96" y="-.23" width=".31" height=".24" rx=".05" fill="#c59870" />
     <rect x=".64" y="-.23" width=".3" height=".23" rx=".05" fill="#eadfbe" />
   </g>
@@ -116,7 +116,7 @@ export function FurnitureSymbol({ asset, lamp, lampOn }) {
     <rect x=".5" y="-.15" width=".44" height=".31" rx=".04" fill="#9fb7be" />
     <path d="M.72 -.25v.13" strokeWidth=".04" />
   </g>
-  if (id === 'potted-plant') return <g>
+  if (id === 'potted-plant' || id === 'demo-foliage') return <g transform={id === 'demo-foliage' ? 'scale(1.68)' : undefined}>
     <circle r=".16" fill="#bd895d" stroke={border} strokeWidth=".02" />
     {[0, 72, 144, 216, 288].map((angle) => <ellipse key={angle} cy="-.09" ry=".11" rx=".062" fill="#537c52" transform={`rotate(${angle})`} stroke="#385d45" strokeWidth=".013" />)}
   </g>
@@ -134,14 +134,19 @@ export function FurnitureSymbol({ asset, lamp, lampOn }) {
 
 export function PlanDevice({ control, language }) {
   const [x, , z] = control.position
-  const hue = control.active ? '#296e63' : '#5d6b6c'
+  const hue = control.active ? '#4748c4' : '#555f76'
   const symbols = { TV: ['电视', 'TV'], Climate: ['空调', 'AC'], Curtains: control.roller ? ['卷帘', 'Blind'] : ['窗帘', 'Curtains'], Light: ['灯', 'Light'],
     Sensor: ['人体传感器', 'Sensor'], Outlet: ['插座', 'Outlet'], Vacuum: ['扫地机器人', 'Vacuum'], Router: ['路由器', 'Router'], Hood: ['油烟机', 'Hood'] }
   const title = control.id === 'lamp-7' ? ['落地灯', 'Lamp'] : symbols[control.type] ?? [control.name, control.name]
   return <g role="button" tabIndex="0" aria-label={`${control.name}${language === 'en' ? ': ' : '：'}${control.status}`} transform={`translate(${x} ${z})`}
     onClick={control.select} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); control.select() } }}>
     <title>{control.name} · {control.status} · {control.confirmed}</title>
-    {control.type === 'TV' ? <g>
+    {control.id === 'humidifier' ? <g stroke={hue} strokeWidth=".025">
+      <circle r=".16" fill="#f7faff"/><circle r=".066" fill="#9dbdea"/>
+    </g> : ['dehumidifier','heater'].includes(control.id) ? <g stroke={hue} strokeWidth=".023">
+      <rect x="-.2" y="-.145" width=".4" height=".29" rx=".052" fill="#f7faff"/>
+      <path d="M-.13 -.06H.13 M-.13 0H.13 M-.13 .06H.13"/>
+    </g> : control.type === 'TV' ? <g>
       <rect transform="rotate(90)" x="-.67" y="-.063" width="1.34" height=".126" rx=".025" fill={hue} stroke="#283b40" strokeWidth=".026" />
       <path transform="rotate(90)" d="M-.49 -.025H.49" stroke="#baebee" strokeWidth=".02" />
     </g> : control.type === 'Climate' ? <g transform={`rotate(${-control.rotation*180/Math.PI})`}>
@@ -155,7 +160,7 @@ export function PlanDevice({ control, language }) {
           x2={n * control.mount.width / 2 * Math.min(.92, control.opening / 100)} stroke={control.color} strokeWidth=".13" strokeDasharray=".045 .015" />)}
     </g> : <circle r=".135" fill="#f7f8ee" stroke={hue} strokeWidth=".042" />}
 
-    {control.label && <text fontSize=".31" y=".52" stroke="#fffdf5" strokeWidth=".11" paintOrder="stroke" textAnchor="middle" fontWeight="650" fill="#20413d">{title[language === 'en' ? 1 : 0]}</text>}
+    {control.label && <text fontSize=".31" y=".52" stroke="#fffdf5" strokeWidth=".11" paintOrder="stroke" textAnchor="middle" fontWeight="650" fill="#22304a">{title[language === 'en' ? 1 : 0]}</text>}
   </g>
 }
 

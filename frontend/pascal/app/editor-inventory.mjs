@@ -1,6 +1,6 @@
 import { validateBuildJson } from '@pascal-app/core'
-import { rooms, demoAssets, devices } from './dashboard/model.mjs'
-import { furnitureTemplates } from './furniture-catalog.mjs'
+import { rooms, devices } from './dashboard/model.mjs'
+import { furnitureAssets } from './furniture-catalog.mjs'
 import { furnitureName, furnitureCategory } from './furniture-labels.mjs'
 import {
   deviceId, boundedAcPosition, deviceForTemplate, importWeek13Layout,
@@ -41,7 +41,7 @@ export function readLayout(text) {
   requireValid(doc.id === layoutId && doc.version === 1 && bindings && typeof bindings === 'object' && !Array.isArray(bindings))
   const { nodes, rootNodeIds } = scene
   requireValid(nodes && Object.keys(nodes).length <= 3000 && Array.isArray(rootNodeIds) && rootNodeIds.length > 0)
-  const assets = [...furnitureTemplates, proceduralFloorLamp, ...demoAssets]
+  const assets = [...furnitureAssets, proceduralFloorLamp]
   const visited = new Set()
   const pending = rootNodeIds.map((id) => [id, null])
   while (pending.length) {

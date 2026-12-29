@@ -1,6 +1,13 @@
+// Dimensions are metres. Front is +Z. Bake parts by finish to limit draw calls.
 import { writeFile } from 'node:fs/promises'
-import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial } from 'three'
+import {
+  Box3, BoxGeometry, CatmullRomCurve3, CylinderGeometry, Group, Mesh, MeshStandardMaterial,
+  SphereGeometry, TubeGeometry, Vector3,
+} from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
+import { demoAssets } from '../app/demo-assets.mjs'
 
 globalThis.FileReader = class {
   readAsArrayBuffer(blob) {
@@ -8,151 +15,252 @@ globalThis.FileReader = class {
   }
 }
 
-const exporter = new GLTFExporter()
-async function save(name, assemble) {
-  const group = new Group()
-  function box(x, y, z, w, h, d, color, metalness = 0) {
-    const mesh = new Mesh(new BoxGeometry(w, h, d), new MeshStandardMaterial({
-      color: new Color(color), roughness: .65, metalness,
-    }))
-    mesh.position.set(x, y, z)
-    group.add(mesh)
-  }
-  assemble(box)
-  const data = await exporter.parseAsync(group, { binary: true })
-  await writeFile(new URL(`../public/models/${name}.glb`, import.meta.url), Buffer.from(data))
+const oak = '#cb9463', walnut = '#885435', ink = '#273446', brass = '#cf9b55'
+const ivory = '#fffbef', linen = '#e4d3bc', blue = '#465e80', clay = '#cf6840', glass = '#99cbd5'
+const sides = [-1, 1]
+const parts = new Map()
+function part(geometry, color, x, y, z, pitch = 0, roll = 0) {
+  geometry.rotateX(pitch).rotateZ(roll).translate(x, y, z)
+  if (!parts.has(color)) parts.set(color, [])
+  parts.get(color).push(geometry.index ? geometry : mergeVertices(geometry))
 }
 
-await save('demo-bed', (box) => {
-  box(0, .18, 0, 1.68, .27, 2.18, '#795441')
-  box(0, .53, -.99, 1.68, 1.06, .15, '#a87958')
-  box(0, .38, .04, 1.58, .18, 1.97, '#f5efe1')
-  box(0, .48, .36, 1.6, .12, 1.48, '#70928b')
-  box(0, .54, -.32, 1.6, .045, .14, '#a4bab0')
-  for (const x of [-.4, .4]) box(x, .54, -.67, .64, .14, .39, '#fff9ee')
-  for (const x of [-.72, .72]) for (const z of [-.85, .85]) box(x, .065, z, .13, .13, .13, '#664e42')
-})
-await save('demo-kitchen', (box) => {
-  for (const x of [-.81, 0, .81]) {
-    box(x, .44, -.02, .79, .84, .58, '#c3aaa0')
-    box(x, .49, .277, .75, .68, .04, '#e4dacb')
-    box(x, .65, .311, .18, .02, .025, '#846d4d', .6)
+function box(x, y, z, w, h, d, color, radius = 0, pitch = 0, roll = 0) {
+  const shape = radius ? new RoundedBoxGeometry(w, h, d, radius > .04 ? 3 : 1, radius) : new BoxGeometry(w, h, d)
+  part(shape, color, x, y, z, pitch, roll)
+}
+
+function round(x, y, z, r, h, color, base = r, pitch = 0) {
+  part(new CylinderGeometry(r, base, h, 28), color, x, y, z, pitch)
+}
+
+function pipe(points, radius, color) {
+  const curve = new CatmullRomCurve3(points.map(p => new Vector3(...p)))
+  part(new TubeGeometry(curve, 20, radius, 8), color, 0, 0, 0)
+}
+
+async function save(id, assemble) {
+  parts.clear()
+  assemble()
+  const group = new Group()
+  for (const [color, shapes] of parts) {
+    const wood = color === oak || color === walnut
+    const material = new MeshStandardMaterial({
+      color, name: wood ? 'Timber' : 'Matte', roughness: wood ? .53 : .81,
+      transparent: color === glass, opacity: color === glass ? .21 : 1,
+    })
+    group.add(new Mesh(mergeGeometries(shapes), material))
   }
-  box(0, .86, -.005, 2.46, .085, .66, '#a7a69f')
-  box(-.79, .906, 0, .53, .018, .38, '#354448')
-  for (const x of [-.92, -.67]) for (const z of [-.105, .105]) box(x, .924, z, .15, .015, .135, '#545e62')
-  box(.72, .915, 0, .57, .045, .39, '#c4cacc', .55)
-  box(.72, .942, 0, .43, .018, .28, '#71868f', .5)
-  box(.72, 1.03, -.175, .04, .24, .045, '#c5cfd2', .75)
-  box(.72, 1.13, -.09, .04, .045, .19, '#c5cfd2', .75)
+  const bounds = new Box3().setFromObject(group, true)
+  const center = bounds.getCenter(new Vector3())
+  const dimensions = demoAssets.find(asset => asset.id === 'demo-' + id).dimensions
+  const scale = new Vector3(...dimensions).divide(bounds.getSize(new Vector3()))
+  for (const { geometry } of group.children) {
+    geometry.translate(-center.x, -bounds.min.y, -center.z).scale(...scale.toArray())
+  }
+  const data = await new GLTFExporter().parseAsync(group, { binary: true })
+  await writeFile(new URL('../public/models/demo-' + id + '.glb', import.meta.url), Buffer.from(data))
+}
+
+function legs(x, z, height) {
+  for (const a of sides) for (const b of sides) round(a*x, height/2, b*z, .038, height, walnut, .024)
+}
+
+// Flatten a soft superellipsoid into piped cushions with pinched corners.
+function pillow(x, y, z, w, h, d, color, tilt = 0, roll = 0) {
+  const shape = new SphereGeometry(1, 24, 16)
+  const pos = shape.attributes.position
+  const curve = n => Math.abs(n) < .00001 ? 0 : Math.sign(n) * Math.abs(n) ** .52
+  for (let i = 0; i < pos.count; i++) {
+    const a = curve(pos.getX(i)), b = curve(pos.getY(i)), c = curve(pos.getZ(i))
+    pos.setXYZ(i, a*w*.5, b*h*.5, c*d*.5*(1 - .55*a*a*b*b))
+  }
+  shape.computeVertexNormals()
+  part(shape, color, x, y, z, tilt, roll)
+}
+
+await save('sofa', () => {
+  legs(1.06, .32, .17)
+  box(0, .19, 0, 2.34, .09, .84, walnut, .025)
+  box(0, .29, 0, 2.43, .19, .92, '#354967', .07)
+  box(0, .56, -.38, 2.4, .54, .19, blue, .068, -.09)
+  for (const n of [-1, 0, 1]) {
+    box(n*.696, .45, .065, .69, .19, .8, '#768ca8', .082)
+    pillow(n*.696, .68, -.242, .717, .53, .26, '#677e9e', -.20)
+  }
+  for (const n of sides) {
+    box(n*1.145, .475, 0, .17, .49, .94, blue, .075)
+    pillow(n*.86, .709, .008, .41, .41, .19, n < 0 ? clay : linen, -.29, n*.22)
+  }
+  pillow(-.56, .65, .105, .39, .245, .16, '#e9b868', -.28, -.07)
 })
-await save('demo-media-console', (box) => {
-  box(0, .29, 0, 1.7, .36, .44, '#8c6449')
-  box(0, .3, .231, .7, .28, .034, '#a77b57')
-  for (const x of [-.63, .63]) {
-    box(x, .30, .231, .42, .28, .034, '#ae8461')
-    box(x, .057, 0, .09, .114, .3, '#34413d')
+
+function bed(single) {
+  const w = single ? 1.03 : 1.68
+  const fabric = single ? '#be744e' : '#6586a2'
+  legs(w/2-.12, .86, .22)
+  box(0, .245, 0, w, .224, 2.18, walnut, .045)
+  box(0, .55, -1, w, 1.02, .17, oak, .053)
+  const channels = single ? 6 : 10
+  for (let i=0; i<channels; i++) {
+    const step = (w-.08)/channels
+    box((i-(channels-1)/2)*step, .74, -.905, step-.004, .58, .135, linen, .046)
+  }
+  box(0, .435, .055, w-.044, .246, 1.97, ivory, .095)
+  for (const n of single ? [0] : sides) {
+    pillow(n*.394, .625, -.615, .74, .216, .463, ivory, .21)
+    pillow(n*.334, .677, -.438, .53, .187, .31, single ? '#e5b486' : '#c7d6e1', .39)
+  }
+  box(0, .545, .37, w-.008, .194, 1.47, ivory, .09)
+  box(0, .63, -.235, w-.02, .092, .24, '#eaddcb', .045)
+  // Folded throw. Follow the curved edge of the duvet down both sides.
+  const path = [[-w/2-.024,.32],[-w/2-.02,.57],[-w/2+.014,.63],[-w/2+.08,.661],
+    [0,.664],[w/2-.08,.661],[w/2-.014,.63],[w/2+.02,.57],[w/2+.024,.32]]
+  for (let i=0; i<32; i++) {
+    const wave = .006*Math.sin(i*1.18)
+    pipe(path.map(([x,y]) => [x,y+wave,.406+i*.016]), .014, [3,5,26,28].includes(i) ? linen : fabric)
+  }
+}
+
+await save('bed', () => bed(false))
+await save('single-bed', () => bed(true))
+
+function tap(x, y, z) {
+  pipe([[x,y,z],[x,y+.204,z],[x,y+.245,z+.08],[x,y+.224,z+.156],[x,y+.17,z+.164]], .015, ink)
+}
+
+await save('kitchen', () => {
+  box(0, .42, -.015, 2.38, .84, .56, ink)
+  for (let i=-1; i<=1; i++) {
+    for (let j=0; j<3; j++) {
+      box(i*.81, .215+j*.246, .28, .8, .237, .07, i ? '#d0d5ce' : oak, .012)
+      box(i*.81, .3+j*.246, .322, .28, .016, .021, ink)
+    }
+  }
+  box(0,.868,0,2.46,.07,.66,ivory,.018)
+  box(-.78,.913,0,.62,.025,.49,ink,.012)
+  for (const x of [-.93,-.63]) for (const z of [-.12,.12]) {
+    round(x,.929,z,.097,.008,'#889299')
+    round(x,.934,z,.086,.006,ink)
+  }
+  box(.72,.912,.044,.584,.045,.405,'#a6b0ab',.022)
+  box(.72,.937,.044,.53,.012,.36,'#66777e',.006)
+  round(.72,.945,.024,.037,.006,ink)
+  tap(.72,.904,-.223)
+  box(-.04,.921,.022,.396,.028,.292,oak,.012)
+  for (const n of sides) round(n*.069,.991,-.19,.045,.18,n<0 ? walnut : ink)
+})
+
+await save('dining-table', () => {
+  legs(.52,.27,.69)
+  box(0,.684,0,1.1,.083,.597,walnut,.02)
+  box(0,.747,0,1.25,.075,.77,oak,.036)
+  box(0,.789,0,.466,.005,.765,linen)
+  for (const n of sides) {
+    round(0,.798,n*.22,.122,.017,ivory,.105)
+    round(0,.81,n*.22,.088,.009,'#b6c7d0')
+    round(n*.274,.831,n*.255,.042,.087,blue)
+    for (const x of [-.165,.165]) box(x,.799,n*.225,.016,.012,.156,ink,.006)
+  }
+  round(0,.817,0,.107,.057,clay,.068)
+  for (const n of [-1,0,1]) round(n*.05,.851,0,.026,.05,'#eab046')
+})
+
+await save('desk', () => {
+  legs(.678,.26,.728)
+  box(.48,.574,0,.464,.24,.585,oak,.02)
+  box(.48,.575,.302,.188,.018,.025,ink)
+  box(0,.736,0,1.54,.061,.68,oak,.02)
+  box(.04,.776,-.16,.231,.02,.143,ink,.01)
+  box(.04,.849,-.168,.052,.14,.037,ink)
+  box(.04,.973,-.153,.606,.334,.035,ink,.015,-.12)
+  box(.04,.975,-.137,.574,.30,.008,'#5678a3',.003,-.12)
+  box(.04,.788,.128,.389,.034,.147,ivory,.015)
+  for (let row=0;row<4;row++) box(.04,.806,.084+row*.029,.36,.005,.009,'#a6b1ba')
+  pillow(.354,.79,.128,.072,.048,.107,ink)
+  for (let n=0;n<3;n++) box(.579,.786+n*.037,-.12,.202,.034,.298,[blue,ivory,clay][n])
+})
+
+function cabinet(width, height) {
+  legs(width/2-.08,.139,.164)
+  box(0,height/2+.06,0,width,height-.18,.388,walnut,.018)
+  box(0,height-.017,0,width,.034,.43,oak,.014)
+  for (const n of sides) {
+    box(n*width*.336,height*.5+.077,.2,width*.319,height-.24,.021,oak)
+    for (let i=-5;i<=5;i++) box(n*width*.336+i*width*.027,height*.5+.077,.221,.018,height-.24,.019,walnut)
+  }
+  box(0,height*.5+.077,.197,width*.322,height-.23,.01,ink)
+  for (let i=0;i<3;i++) box(-.054,.224+i*.044,.214,width*.182,.039,.048,[blue,clay,linen][i])
+}
+
+await save('media-console', () => cabinet(1.7,.47))
+await save('sideboard', () => cabinet(1.28,.91))
+await save('bookcase', () => {
+  box(0,.91,-.156,1.204,1.82,.022,walnut)
+  for (const x of [-.583,0,.583]) box(x,.91,0,.038,1.82,.34,oak)
+  for (let i=0;i<=5;i++) {
+    box(0,.034+i*.353,0,1.2,.042,.34,oak)
+    if (i===5) break
+    for (const side of sides) {
+      const x = side*.289, y = .055+i*.353
+      if (i===0 || (i===3 && side===1)) {
+        box(x,y+.132,0,.466,.26,.3,linen,.019)
+        box(x,y+.187,.152,.104,.024,.01,walnut)
+      } else {
+        for (let j=0;j<8;j++) {
+          const h=.178+((i*13+j*17)%11)*.01
+          const color = [clay,blue,linen,ink,'#859887',ivory][(i*3+j)%6]
+          box(x-.218+j*.051,y+h/2,.04,.046,h,.226,color)
+          box(x-.218+j*.051,y+h*.75,.154,.032,.012,.004,brass)
+        }
+      }
+    }
   }
 })
 
-await save('demo-sofa', (box) => {
-  box(0, .27, 0, 2.46, .29, .94, '#55746a')
-  box(0, .63, -.399, 2.40, .54, .22, '#688478')
-  for (const x of [-1.13, 1.13]) {
-    box(x, .52, .025, .22, .37, .88, '#648277')
-    for (const z of [-.35, .34]) box(x, .074, z, .1, .148, .11, '#644a35')
+for (const id of ['poster','print']) {
+  await save(id, () => {
+    box(0,0,0,.82,.58,.045,walnut,.01)
+    box(0,0,.023,.772,.532,.004,ivory)
+    round(.12,.058,.029,.134,.004,clay,.134,Math.PI/2)
+    box(-.132,-.028,.032,.243,.336,.007,blue,.003)
+    round(-.132,.129,.032,.121,.007,blue,.121,Math.PI/2)
+    box(.112,-.108,.038,.38,.164,.004,'#dbb172',0,0,.18)
+  })
+}
+
+await save('basin', () => {
+  legs(.368,.166,.33)
+  box(0,.5,0,.854,.46,.47,oak,.02)
+  for (const n of sides) {
+    box(n*.211,.497,.236,.413,.44,.027,walnut,.012)
+    box(n*.078,.586,.261,.019,.115,.022,brass)
   }
-  for (const x of [-.66, 0, .66]) {
-    box(x, .429, .054, .645, .16, .72, '#789389')
-    box(x, .69, -.267, .63, .335, .15, '#809c8d')
-  }
-  box(-.80, .651, -.214, .32, .315, .17, '#c59870')
-  box(.80, .651, -.214, .31, .315, .17, '#eadfbe')
-})
-await save('demo-desk', (box) => {
-  box(0, .724, 0, 1.54, .072, .68, '#a57550')
-  for (const x of [-.69, .69]) for (const z of [-.25, .25]) box(x, .344, z, .058, .688, .058, '#655343')
-  box(.48, .58, 0, .44, .16, .58, '#b48560')
-  box(.48, .574, .306, .14, .019, .021, '#4c5550', .45)
-  box(-.30, .775, -.104, .39, .018, .255, '#676e6c', .22)
-  box(-.30, .90, -.228, .39, .25, .028, '#3a4b4e', .19)
-  box(.29, .774, .12, .23, .025, .16, '#dbcaac')
-})
-await save('demo-bookcase', (box) => {
-  const wood = '#a67955'
-  for (const x of [-.58, .58]) box(x, .91, 0, .045, 1.82, .34, wood)
-  box(0, .91, -.145, 1.15, 1.78, .045, '#886247')
-  for (let i = 0; i < 5; i++) box(0, .11 + i * .42, 0, 1.18, .046, .34, wood)
-  const books = ['#899a84', '#bc8a66', '#7192a0', '#e0cd99', '#976960']
-  for (let shelf = 0; shelf < 4; shelf++) for (let n = 0; n < 8; n++) {
-    if ((n + shelf * 2) % 5 === 0) continue
-    const h = .17 + (n * 13 % 6) * .025
-    box(-.48 + n * .128, .133 + shelf * .42 + h / 2, .012, .075 + (n % 3) * .014, h, .215, books[(shelf + n) % books.length])
-  }
-})
-await save('demo-dining-table', (box) => {
-  box(0, .735, 0, 1.25, .055, .77, '#b68759')
-  for (const x of [-.51, .51]) for (const z of [-.29, .29]) box(x, .355, z, .065, .71, .065, '#775843')
-  box(.18, .778, .02, .27, .026, .17, '#d6c9aa')
-})
-await save('demo-chair', (box) => {
-  for (const x of [-.22, .22]) for (const z of [-.22, .22]) box(x, .235, z, .046, .47, .046, '#665447')
-  box(0, .46, .015, .48, .10, .48, '#749386')
-  for (const x of [-.22, .22]) box(x, .68, -.218, .046, .38, .046, '#69574a')
-  box(0, .793, -.218, .48, .18, .068, '#8da99b')
+  box(0,.766,0,.88,.074,.51,ivory,.016)
+  round(0,.864,.048,.19,.124,ivory,.141)
+  round(0,.927,.048,.166,.006,'#c8d5d4')
+  tap(0,.793,-.17)
+  round(0,1.266,-.235,.285,.034,ink,.285,Math.PI/2)
+  round(0,1.266,-.215,.269,.01,'#bdd1db',.269,Math.PI/2)
 })
 
-await save('demo-sideboard', (box) => {
-  box(0, .49, 0, 1.28, .78, .36, '#957057')
-  box(0, .885, 0, 1.29, .048, .38, '#b58563')
-  for (const x of [-.42, 0, .42]) {
-    box(x, .50, .187, .40, .69, .03, '#b79776')
-    box(x + .12, .59, .214, .025, .13, .024, '#655a46', .6)
-  }
-  for (const x of [-.49,.49]) box(x, .06, 0, .09, .12, .31, '#685747')
+await save('toilet', () => {
+  box(0,.374,-.227,.432,.748,.198,ivory,.061)
+  round(0,.755,-.22,.037,.012,'#8c9fa5')
+  box(0,.156,.031,.281,.312,.392,'#dee5e2',.078)
+  box(0,.319,.074,.441,.193,.512,ivory,.095)
+  box(0,.418,.074,.436,.033,.504,'#a5b7be',.016)
+  box(0,.452,.074,.444,.046,.509,ivory,.022)
 })
-await save('demo-print', (box) => {
-  box(0, .29, 0, .82, .58, .043, '#8e6242')
-  box(0, .29, .024, .755, .515, .009, '#f0dec0')
-  box(-.10, .13, .03, .51, .16, .009, '#7e9b8e')
-  box(.15, .29, .031, .23, .31, .009, '#bf8c6f')
-  box(-.15, .40, .033, .20, .18, .008, '#d9b872')
-})
-await save('demo-poster', (box) => {
-  box(0, .32, 0, .49, .64, .035, '#344849')
-  box(0, .32, .021, .443, .589, .009, '#ddd7c7')
-  box(0, .36, .027, .27, .37, .009, '#90aba0')
-  box(.067, .36, .034, .105, .23, .009, '#bd8364')
-  for (let y = .10; y < .16; y += .022) box(-.05, y, .033, .19, .008, .008, '#546e65')
-})
-await save('demo-basin', (box) => {
-  box(0, .43, -.02, .86, .78, .47, '#a38d74')
-  box(0, .84, 0, .88, .08, .51, '#e8e9df')
-  box(0, .89, .035, .55, .025, .31, '#c6d6d4')
-  box(0, .904, .035, .43, .012, .22, '#89a3a8')
-  box(0, .979, -.155, .035, .16, .035, '#aab9b9', .77)
-  box(0, 1.03, -.09, .034, .035, .15, '#aab9b9', .77)
-  box(0, 1.285, -.22, .63, .53, .045, '#6b807b', .48)
-  box(0, 1.285, -.19, .585, .49, .018, '#c0d2d5', .62)
-})
-await save('demo-toilet', (box) => {
-  box(0, .27, .09, .37, .42, .46, '#e8ece6')
-  box(0, .54, -.235, .44, .46, .21, '#f2f2e8')
-  box(0, .49, .085, .44, .065, .50, '#f7f7ef')
-  box(0, .525, .09, .31, .012, .34, '#bbc9c7')
-})
-await save('demo-shower', (box) => {
-  box(0, .042, 0, .91, .084, .92, '#d5dfd9')
-  for (const x of [-.43, .43]) box(x, .9, -.432, .045, 1.8, .042, '#8fa3a5', .5)
-  box(0, 1.78, -.432, .91, .035, .041, '#8fa3a5', .5)
-  box(-.40, .92, -.367, .033, 1.34, .036, '#bcc8c7', .74)
-  box(-.40, 1.55, -.26, .18, .034, .22, '#bcc8c7', .74)
-  box(.08, .089, .11, .13, .018, .13, '#a2b2ae', .5)
-})
-await save('demo-single-bed', (box) => {
-  box(0, .185, 0, 1.03, .29, 1.98, '#967456')
-  box(0, .45, -.94, 1.03, .9, .11, '#ad8b69')
-  box(0, .375, .025, .94, .15, 1.87, '#f3ede0')
-  box(0, .47, .28, .97, .1, 1.36, '#b29581')
-  box(0, .53, -.61, .63, .13, .38, '#fff2da')
+
+await save('shower', () => {
+  box(0,.049,0,.92,.098,.94,ivory,.028)
+  box(0,.102,0,.853,.015,.874,'#b0c4cc',.007)
+  for (const z of [-.435,.435]) box(-.432,.931,z,.022,1.738,.022,ink)
+  box(-.432,.939,0,.014,1.71,.846,glass)
+  box(-.432,1.792,0,.026,.018,.884,ink)
+  pipe([[.406,.74,-.211],[.406,1.616,-.211],[.36,1.68,-.211],[.078,1.68,-.211],[.078,1.616,-.211]],.013,ink)
+  round(.078,1.612,-.211,.118,.032,ink)
+  box(.41,.845,-.211,.078,.078,.243,ink,.014)
+  round(.12,.116,.176,.047,.013,ink)
 })

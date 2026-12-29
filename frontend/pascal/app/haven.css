@@ -1,39 +1,39 @@
 :root {
-  --haven-ink: #1e3439;
-  --haven-night: #142c33;
-  --haven-canvas: #edf3f2;
-  --haven-outline: #d4e0de;
-  --haven-accent: #086d64;
-  --haven-mint: #b9ead3;
+  --haven-ink: #202943;
+  --haven-night: #17213b;
+  --haven-canvas: #f3f5fa;
+  --haven-outline: #d0d7e7;
+  --haven-accent: #4748c4;
+  --haven-periwinkle: #cdd6ff;
 }
 .haven-header {
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
   gap:14px 23px; padding:14px clamp(16px,4vw,62px);
-  background:var(--haven-night); color:#fbffff;
+  background:var(--haven-night); color:#f9faff;
 }
 .haven-brand {
   display:inline-flex; flex:none; align-items:center; gap:11px;
   text-decoration:none; letter-spacing:-.025em; line-height:1;
 }
-.haven-brand > span { display:grid; gap:4px; color:#f4faf6; font-size:22px; font-weight:800; }
-.haven-brand small { color:#b5d9cf; font-size:9px; letter-spacing:.145em; }
+.haven-brand > span { display:grid; gap:4px; color:#f9faff; font-size:22px; font-weight:800; }
+.haven-brand small { color:#cdd6ff; font-size:9px; letter-spacing:.145em; }
 .haven-brand-mark { flex:none; width:37px; height:37px; }
 .haven-languages {
-  display:flex; gap:2px; padding:3px; border:1px solid #58746e; border-radius:8px; font-size:12px;
+  display:flex; gap:2px; padding:3px; border:1px solid #535f7a; border-radius:8px; font-size:12px;
 }
-.haven-languages button { padding:3px 7px; border-radius:5px; color:#e0ebe7; cursor:pointer; }
-.haven-languages button[aria-pressed=true] { background:var(--haven-mint); color:#183f35; font-weight:700; }
+.haven-languages button { padding:3px 7px; border-radius:5px; color:#e2e6f1; cursor:pointer; }
+.haven-languages button[aria-pressed=true] { background:var(--haven-periwinkle); color:#373f69; font-weight:700; }
 .haven-connection { color:inherit; font-size:13px; }
 .haven-connection::before {
   content:''; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:#e6ad69;
 }
 .haven-connection[data-connected=true]::before { background:#70e3bb; }
-.haven-header :is(button,a):focus-visible { outline:2px solid var(--haven-mint); outline-offset:3px; }
-.haven-access { display:grid; place-items:center; background:#e2f1ed; position:fixed; inset:0; z-index:10000; color:var(--haven-ink); }
-.haven-access form { background:white; width:min(420px,95vw); border-radius:18px; overflow:hidden; box-shadow:0 18px 64px #17383921; }
+.haven-header :is(button,a):focus-visible { outline:2px solid var(--haven-periwinkle); outline-offset:3px; }
+.haven-access { display:grid; place-items:center; background:#eff1fb; position:fixed; inset:0; z-index:10000; color:var(--haven-ink); }
+.haven-access form { background:white; width:min(420px,95vw); border-radius:18px; overflow:hidden; box-shadow:0 18px 64px #20294321; }
 .haven-access .haven-header { padding:22px; }
 .haven-access section { padding:30px; display:grid; gap:20px; }
 .haven-access h1 { font-weight:700; font-size:26px; }
-.haven-access input { display:block; width:100%; border:1px solid #95b5b1; border-radius:8px; padding:10px; margin-top:6px; }
+.haven-access input { display:block; width:100%; border:1px solid #aab6d0; border-radius:8px; padding:10px; margin-top:6px; }
 .haven-access section button { padding:10px; background:var(--haven-accent); color:white; border-radius:8px; cursor:pointer; }
 .haven-access [role=alert] { color:#92381b; }
