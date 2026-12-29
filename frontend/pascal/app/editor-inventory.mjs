@@ -1,4 +1,5 @@
 import { validateBuildJson } from '@pascal-app/core'
+import { isVilla, storeys } from './dashboard/villa.mjs'
 import { rooms, devices } from './dashboard/model.mjs'
 import { furnitureAssets } from './furniture-catalog.mjs'
 import { furnitureName, furnitureCategory } from './furniture-labels.mjs'
@@ -17,14 +18,16 @@ export function inventoryRows(nodes, language, { search = '', category, room } =
     const mounted = asset.attachTo === 'wall-side' && wall?.type === 'wall'
     const [x, z] = mounted ? mountedPlanPosition(item, wall) : [position[0], position[2]]
     const configuredRoom = devices.find(d => d.id === deviceForTemplate(asset.id))?.room
-    const roomId = configuredRoom || metadata?.roomId || (furnished && rooms.find((r) =>
+    const floorId = mounted ? wall.parentId : item.parentId
+    const areas = isVilla(nodes) ? storeys[Number(floorId==='level_upper')] : rooms
+    const roomId = configuredRoom || metadata?.roomId || (furnished && areas.find((r) =>
       x >= r.x && z >= r.z && x <= r.x + r.w && z <= r.z + r.d)?.id) || ''
     if (room && room !== roomId) return []
     const label = furnitureName(asset, language)
     const name = item.name && item.name !== asset.name ? item.name : label
     const terms = [name, label, asset.name, asset.category, furnitureCategory(asset.category), deviceForTemplate(asset.id)]
     if (!terms.some((term) => term?.toLowerCase().includes(query))) return []
-    return [{ item, name, room: roomId, configuredRoom, x, z }]
+    return [{ item, floorId, name, room: roomId, configuredRoom, x, z }]
   })
 }
 
@@ -58,7 +61,7 @@ export function readLayout(text) {
       const { asset } = node
       requireValid(assets.some((template) => template.id === asset.id && template.src === asset.src))
       requireValid(!asset.thumbnail || asset.thumbnail.startsWith('/thumbnails/'))
-      requireValid(!node.metadata?.roomId || rooms.some((room) => node.metadata.roomId === room.id))
+      requireValid(!node.metadata?.roomId || (isVilla(nodes) ? storeys.flat() : rooms).some((room) => node.metadata.roomId === room.id))
     }
     for (const child of node.children ?? []) pending.push([child, id])
   }

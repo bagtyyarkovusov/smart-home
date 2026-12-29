@@ -12,7 +12,7 @@ from starlette.convertors import PathConvertor, register_url_convertor
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from app.activity import event
-from app.auth import ORIGIN, install_sessions
+from app.auth import ORIGIN, account, install_sessions
 from app.climate import ClimateStrategy
 from app.control import (
     CommandService,
@@ -23,6 +23,7 @@ from app.control import (
 from app.device import SimulatedDevice
 from app.device_config import DEVICE_ROOM, DEVICES
 from app.domain import CommandIntent
+from app.energy import add_energy_routes
 from app.home import add_home_routes
 from app.insights import LocalLogs, LogProvider
 from app.models import LayoutDocument, ManualCommandRequest, PascalLayoutDocument
@@ -93,7 +94,11 @@ def create_app(
 
     application = FastAPI(title="Smart Home API", lifespan=lifespan)
 
-    valid_session = install_sessions(application)
+    valid_session = install_sessions(
+        application,
+        store,
+        fixture=database_path is not None or layout_store is not None,
+    )
     application.add_middleware(
         CORSMiddleware,
         allow_origins=[ORIGIN],
@@ -105,7 +110,16 @@ def create_app(
 
     @application.exception_handler(RequestValidationError)
     async def validation_error_handler(request, _error):
-        if request.url.path.startswith(("/api/climate/", "/api/scenes/", "/api/ai/")):
+        if request.url.path.startswith(
+            (
+                "/api/climate/",
+                "/api/scenes/",
+                "/api/ai/",
+                "/api/users",
+                "/api/session",
+                "/api/energy",
+            )
+        ):
             return JSONResponse(
                 status_code=422,
                 content={"detail": "Invalid policy or unsupported setting"},
@@ -230,7 +244,13 @@ def create_app(
     async def post_command(
         device_id: str,
         command_request: ManualCommandRequest,
+        request: Request,
     ) -> dict[str, object] | JSONResponse:
+        if (
+            command_request.capability == "occupied"
+            and account(request)["role"] != "admin"
+        ):
+            return JSONResponse({"detail": "Administrator required"}, 403)
         intent = CommandIntent(
             request_id=command_request.requestId,
             capability=command_request.capability,
@@ -382,6 +402,18 @@ def create_app(
             with CancelScope(shield=True):
                 await events.unsubscribe(queue)
 
+    def run_household_scene(name, owner):
+        scene = scenes.scenes[name]
+        if owner != "admin" and scene.simulates_sensor():
+            raise ValueError("Sensor simulation requires an administrator")
+        return scenes.start(scene, None, owner)
+
+    add_energy_routes(
+        application,
+        store,
+        device_snapshot,
+        on_scene=run_household_scene,
+    )
     add_home_routes(
         application,
         store,

@@ -155,3 +155,18 @@
   .ha-climate .ha-fields { margin-top: 7px; }
   .ha-climate .ha-panel > :is(.ha-tools, header) { margin-bottom: 8px; }
 }
+
+.ha-preset .ha-info { min-width: 0; flex: 1 1 190px; }
+.ha-preset h3 small { margin-inline-start: 5px; font-weight: 500; }
+.ha-preset .ha-tools { gap: 6px; }
+.ha-preset .ha-schedule { flex-basis: 100%; margin: 4px 0; }
+.ha-schedule .ha-tools { margin-top: 10px; }
+.ha-restore ol { margin: 8px 0 12px; padding-inline-start: 18px; list-style: decimal; }
+.haven-auto.ha-compact { margin: 4px 0 10px; overflow-wrap: anywhere; }
+.haven-auto.ha-compact .ha-pick { width: 100%; font-weight: 600; }
+.ha-compact .ha-preset { padding-top: 5px; border: 0; }
+.ha-compact .ha-preset summary { font-size: 12px; }
+.ha-compact .ha-preset ol { font-size: 13px; }
+.ha-compact .ha-preset .ha-info:has(details[open]) { flex-basis: 100%; }
+.ha-compact .ha-preset small { flex-basis: 100%; }
+.haven-auto .ha-preset button { padding-inline: 9px; }

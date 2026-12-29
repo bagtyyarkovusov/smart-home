@@ -19,6 +19,6 @@ Use the same desktop viewport for before and after review evidence. At 1366×768
 
 ## Haven dashboard and Week 15 acceptance
 
-Keep a compact ink blue header (#17213B) with five bilingual navigation entries, indigo actions (#4748C4), and a pale neutral floor-plan surface. In the editor, use drawing blue for placement, selection and keyboard focus. In the dashboard use indigo for selection, with readable text for connection and outcomes. Do not rely on color to distinguish a pending, rejected or timed-out action.
+Use an ink blue sidebar (#17213B) for admin tools and a light sidebar for residents. Keep indigo actions (#4748C4), bilingual controls, and a pale neutral floor-plan surface. Move navigation above the house on small screens. In the editor, use drawing blue for placement, selection and keyboard focus. In the dashboard use indigo for selection, with readable text for connection and outcomes. Do not rely on color to distinguish a pending, rejected or timed-out action.
 
 Keep the 3D overview above the fold at 1366×768. Give it roughly two thirds of the content width with independently scrolling device cards alongside. Show focused-room labels on the 2D plan and keep the daylight tools collapsible. Climate values, charts, override expiry, and offline feedback belong together. The activity assistant must disclose a local rule provider when that is the active implementation.

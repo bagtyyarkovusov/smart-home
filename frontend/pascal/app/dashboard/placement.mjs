@@ -24,13 +24,15 @@ export function placedDevices(document, plan, registry = {}) {
       const item = findBoundItem(nodes, document.bindings, id)
       if (!item) return []
       const wall = nodes[item.parentId]
+      if (plan.levelId && (id === deviceId ? item.parentId : wall?.parentId) !== plan.levelId) return []
       const [x,z] = id === deviceId ? [item.position[0], item.position[2]] : mountedPlanPosition(item, wall)
       const position = [x,item.position[1]+item.asset.dimensions[1]+.2,z]
       const rotation = id === acDeviceId ? -Math.atan2(wall.end[1]-wall.start[1], wall.end[0]-wall.start[0]) + item.rotation[1] : 0
       const label = item.name && item.name !== item.asset.name ? {name:item.name,english:item.name} : {}
       const mount = id === curtainId ? {position,width:item.asset.dimensions[0],height:item.asset.dimensions[1],
         angle:Math.atan2(wall.end[1]-wall.start[1],wall.end[0]-wall.start[0])} : undefined
-      return [{...device, ...label, position, rotation, mount}]
+      const area=plan.levelId && plan.rooms.find(r=>x>=r.x && x<=r.x+r.w && z>=r.z && z<=r.z+r.d)
+      return [{...device, ...label, physicalRoom:area?.id || device.room, position, rotation, mount}]
     }
     if (!plan.sample || !room) return []
     if (device.type === 'Curtains') {
@@ -38,7 +40,8 @@ export function placedDevices(document, plan, registry = {}) {
       return mount ? [{...device, mount, position:mount.position}] : []
     }
     // The original four-room layout has no hallway and ends at z=7.
-    const position = (!plan.expanded && id === 'humidifier' ? [3.48,.006,6.54] : positions[id]) ?? [room.x+room.w/2, 1, room.z+room.d/2]
+    let position = (!plan.expanded && id === 'humidifier' ? [3.48,.006,6.54] : positions[id]) ?? [room.x+room.w/2, 1, room.z+room.d/2]
+    if (plan.levelId && room.id==='bath') position=[position[0]+.8,position[1],position[2]+1]
     const labelHeight = device.type === 'Appliance' || device.type === 'Light' ? (position[1] < .5 ? .78 : .24) : 0
     return [{...device,position,labelHeight}]
   })

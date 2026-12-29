@@ -1,10 +1,22 @@
 # Haven · Smart Home
 
-A bilingual, single-household course demo. Place furniture and wall devices in Pascal, control the simulator through FastAPI and inspect the outcomes in a six-room dashboard.
+A bilingual, single-household course demo. Place furniture and wall devices in Pascal, control the simulator through FastAPI and inspect the outcomes in an interactive two-storey home.
 
-## Week 15 release candidate
+## Willow House walkthrough
 
-Use Node 24, npm and uv. From the repository root run `./start.sh` and set the household password at the prompt. Open [Haven](http://127.0.0.1:3160/dashboard) for the furnished walkthrough. On a fresh database, opening the [editor](http://127.0.0.1:3160/) directly gives a blank plan. Only the first **Edit floor plan** from the sample creates the furnished layout. The sample will never replace an existing save.
+Run `SMART_HOME_DEMO=1 ./start.sh` with `SMART_HOME_PASSWORD` unset for an isolated classroom demo. Visit [the dashboard](http://127.0.0.1:3160/dashboard). Select the **Admin** or **Resident** example to fill the form and press **Sign in**. These are public demo credentials. Keep the demo local and use synthetic data. It defaults to `backend/data/estate-demo.sqlite3`. Use a separate database for household mode.
+
+1. Sign in as a resident. Drag to orbit the house. Select **Ground**, **Upper**, **Exploded**, or **2D**. Select a room below the model. **Labels** shows devices in that room. The map layers display sensor reports or estimated load only where data exists.
+2. Choose **Living room** and preview **Movie**. Run it to turn on the TV, dim the lamp and move the curtains. In **Room scenes**, star a preset, duplicate it to create a personal version, or schedule a daily run. Restore the previous settings from the most recent run before changing the devices again. Scheduled runs use local wall time and require the backend to be running. The accelerated energy clock does not speed up schedules.
+3. Open the garage fully, disconnect the charger and depart. Enable **Run Home scene on arrival** before returning. Connect the EV and check the power flow. Solar-only charging depends on surplus generation.
+4. As admin, change weather, solar season, time, speed, reserve and tariff under **Energy**. The overview follows this clock until you preview another lighting time. Switch back with **Energy clock**. Simulate obstructions in **Garage** and offline sensors under **Climate control**.
+5. **Household** lets the administrator add residents, disable access or reset passwords. Both changes revoke existing sessions. Admins also see activity, shared preset editing and floor-plan editing. The villa starts as a sample on an empty dashboard. Editing saves both floors together. The site, facade and steps are display elements tied to the villa template. Existing one-floor plans remain single-storey.
+
+The power model samples confirmed device states using estimated wattages, a 6 kWp default array, a 13.5 kWh battery with 90% round-trip efficiency and a 60 kWh EV. It integrates power over simulated time in steps of at most five minutes. The battery defaults to a 20% reserve and a 95% ceiling. Grid costs use imports only. Savings compare against buying the entire load at the configured rate. These are teaching estimates. After idle periods the model uses the previous load for up to 30 simulated days.
+
+## Household startup and Week 15 materials
+
+Use Node 24, npm and uv. From the repository root run `./start.sh` and set the password for username `admin` at the prompt. Demo logins are disabled in this mode. Open [Haven](http://127.0.0.1:3160/dashboard) for the furnished walkthrough. On a fresh database, opening the [editor](http://127.0.0.1:3160/) directly gives a blank plan. Only the first **Edit floor plan** from the sample creates the furnished layout. The sample will never replace an existing save.
 
 - **Offline rehearsal** — After one successful build, use `HAVEN_REUSE_BUILD=1 ./start.sh`. For a separate database set SMART_HOME_DB_PATH to a new file. Restart with the same path to verify persistence.
 - **Simulator** — SMART_HOME_SIMULATOR_MODE accepts success, timeout or reject. Use separate synthetic data for fault injection. Use exactly one backend worker.

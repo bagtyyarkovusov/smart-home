@@ -1,8 +1,11 @@
-"""One local household, with expiring, revocable in-memory sessions."""
+"""Single-household sessions. Only the explicit demo profile has public logins."""
 
+import hashlib
 import os
 import secrets
+import sqlite3
 from collections import deque
+from contextlib import closing
 from time import monotonic
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -10,23 +13,89 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, SecretStr
 from starlette.requests import HTTPConnection
 
-ORIGIN = "http://127.0.0.1:3160"
+ORIGIN = os.getenv("SMART_HOME_ORIGIN", "http://127.0.0.1:3160")
+COOKIE = os.getenv("SMART_HOME_COOKIE", "haven")
 LIFETIME = 8 * 3600
+DEMO = {"admin": "HavenAdmin@26", "resident": "HavenHome@26"}
 
 
 class Login(BaseModel):
+    username: str = Field("admin", max_length=32)
     password: SecretStr = Field(max_length=256)
 
 
-def install_sessions(app: FastAPI):
-    password = os.getenv("SMART_HOME_PASSWORD")
-    tokens: dict[str, float] = {}
-    failures: deque[float] = deque()
+class NewResident(BaseModel):
+    username: str = Field(pattern=r"^[a-z][a-z0-9_-]{2,31}$")
+    password: SecretStr = Field(min_length=10, max_length=256)
 
-    def valid(client: HTTPConnection):
-        return (
-            not password or tokens.get(client.cookies.get("haven", ""), 0) > monotonic()
+
+class EditResident(BaseModel):
+    enabled: bool | None = Field(None, strict=True)
+    password: SecretStr | None = Field(None, min_length=10, max_length=256)
+
+
+def account(request: Request):
+    return request.state.account
+
+
+def digest(password, salt):
+    return hashlib.scrypt(
+        password.encode(), salt=salt, n=2**15, r=8, p=3, maxmem=64 * 1024**2
+    )
+
+
+def account_enabled(store, username):
+    demo = os.getenv("SMART_HOME_DEMO") == "1"
+    if username == "admin" or (demo and username in DEMO):
+        return True
+    with closing(sqlite3.connect(store.database_path)) as db:
+        return bool(
+            db.execute(
+                "SELECT 1 FROM residents WHERE demo=? AND username=? AND enabled=1",
+                (demo, username),
+            ).fetchone()
         )
+
+
+def install_sessions(app: FastAPI, store, *, fixture=False):
+    demo = os.getenv("SMART_HOME_DEMO") == "1"
+    password = os.getenv("SMART_HOME_PASSWORD")
+    if password and demo:
+        raise ValueError("Choose household or demo mode.")
+    anonymous = fixture and not (password or demo)
+    defaults = DEMO if demo else {"admin": password} if password else {}
+    seeds = {}
+    for name, value in defaults.items():
+        salt = secrets.token_bytes(16)
+        seeds[name] = (salt, digest(value, salt))
+    tokens = {}
+    failures = deque()
+
+    def connect():
+        return sqlite3.connect(store.database_path)
+
+    with closing(connect()) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS residents(
+           demo INTEGER, username TEXT, salt BLOB, verifier BLOB, enabled INTEGER,
+           PRIMARY KEY(demo, username))""")
+
+    def principal(client: HTTPConnection):
+        if anonymous:
+            return {"username": "admin", "role": "admin"}
+        token = client.cookies.get(COOKIE)
+        entry = tokens.get(token)
+        if entry and entry[1] > monotonic():
+            return entry[0]
+        tokens.pop(token, None)
+        return None
+
+    def session_info(user):
+        return {
+            "authenticated": bool(user),
+            "required": not anonymous,
+            "demo": demo,
+            **(user or {}),
+        }
 
     @app.get("/health")
     def health():
@@ -34,50 +103,136 @@ def install_sessions(app: FastAPI):
 
     @app.get("/api/session")
     async def session(request: Request):
-        return {"authenticated": valid(request), "required": bool(password)}
+        return session_info(principal(request))
 
     @app.post("/api/session")
-    async def login(body: Login, response: Response):
+    async def login(body: Login, request: Request, response: Response):
         now = monotonic()
         while failures and failures[0] < now - 60:
             failures.popleft()
         if len(failures) >= 10:
             raise HTTPException(429, "Try again in one minute.")
-        if password and not secrets.compare_digest(
-            body.password.get_secret_value().encode(), password.encode()
-        ):
+        name = body.username.strip().lower()
+        record = seeds.get(name)
+        if not record and seeds:
+            with closing(connect()) as db:
+                record = db.execute(
+                    "SELECT salt, verifier FROM residents "
+                    "WHERE demo=? AND username=? AND enabled=1",
+                    (demo, name),
+                ).fetchone()
+        salt, expected = record or (bytes(16), bytes(64))
+        valid = secrets.compare_digest(
+            digest(body.password.get_secret_value(), salt), expected
+        )
+        if not record or not valid:
             failures.append(now)
-            raise HTTPException(401, "Incorrect password.")
-        for key, expiry in list(tokens.items()):
+            raise HTTPException(401, "Incorrect credentials.")
+        for key, (_, expiry) in list(tokens.items()):
             if expiry <= now:
                 del tokens[key]
+        user = {"username": name, "role": "admin" if name == "admin" else "resident"}
+        tokens.pop(request.cookies.get(COOKIE), None)
         token = secrets.token_urlsafe(32)
-        tokens[token] = now + LIFETIME
+        tokens[token] = user, now + LIFETIME
         response.set_cookie(
-            "haven",
+            COOKIE,
             token,
             max_age=LIFETIME,
             httponly=True,
             samesite="strict",
             path="/api",
         )
-        return {"authenticated": True, "required": bool(password)}
+        return session_info(user)
 
     @app.delete("/api/session")
     async def logout(request: Request, response: Response):
-        tokens.pop(request.cookies.get("haven", ""), None)
-        response.delete_cookie("haven", path="/api")
-        return {"authenticated": False}
+        tokens.pop(request.cookies.get(COOKIE), None)
+        response.delete_cookie(COOKIE, path="/api")
+        return session_info(None)
+
+    @app.get("/api/users")
+    async def users():
+        result = [
+            {
+                "username": name,
+                "role": "admin" if name == "admin" else "resident",
+                "enabled": True,
+                "builtIn": True,
+            }
+            for name in seeds
+        ]
+        with closing(connect()) as db:
+            for name, enabled in db.execute(
+                "SELECT username, enabled FROM residents "
+                "WHERE demo=? ORDER BY username",
+                (demo,),
+            ):
+                result.append(
+                    {"username": name, "role": "resident", "enabled": bool(enabled)}
+                )
+        return result
+
+    @app.post("/api/users", status_code=201)
+    async def create_member(body: NewResident):
+        if body.username in seeds or body.username == "admin":
+            raise HTTPException(409, "Reserved account")
+        salt = secrets.token_bytes(16)
+        verifier = digest(body.password.get_secret_value(), salt)
+        try:
+            with closing(connect()) as db, db:
+                db.execute(
+                    "INSERT INTO residents VALUES (?,?,?,?,1)",
+                    (demo, body.username, salt, verifier),
+                )
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "Username in use") from None
+        return {"username": body.username}
+
+    @app.put("/api/users/{name}")
+    async def edit_member(name: str, body: EditResident):
+        if name in seeds or name == "admin":
+            raise HTTPException(403, "Built-in account")
+        salt = verifier = None
+        if body.password:
+            salt = secrets.token_bytes(16)
+            verifier = digest(body.password.get_secret_value(), salt)
+        elif body.enabled is None:
+            raise HTTPException(422, "No changes")
+        with closing(connect()) as db, db:
+            changed = db.execute(
+                """UPDATE residents SET enabled=COALESCE(?,enabled),
+                salt=COALESCE(?,salt), verifier=COALESCE(?,verifier)
+                WHERE demo=? AND username=?""",
+                (body.enabled, salt, verifier, demo, name),
+            )
+            if not changed.rowcount:
+                raise HTTPException(404, "Unknown resident")
+        for key, (user, _) in list(tokens.items()):
+            if user["username"] == name:
+                del tokens[key]
+        return {"username": name}
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        if (
-            request.method not in ("GET", "HEAD", "OPTIONS")
-            and request.headers.get("origin", ORIGIN) != ORIGIN
-        ):
+        write = request.method not in ("GET", "HEAD", "OPTIONS")
+        path = request.url.path
+        if write and request.headers.get("origin", ORIGIN) != ORIGIN:
             return JSONResponse({"detail": "Unknown origin"}, 403)
-        if request.url.path not in ("/health", "/api/session") and not valid(request):
-            return JSONResponse({"detail": "Sign in required"}, 401)
-        return await call_next(request)
+        user = principal(request)
+        if path not in ("/health", "/api/session"):
+            if not user:
+                return JSONResponse({"detail": "Sign in required"}, 401)
+            restricted = (
+                path.startswith(("/api/users", "/api/ai/"))
+                or path.rstrip("/").endswith("/history")
+                or (write and path.startswith("/api/layouts/"))
+            )
+            if user["role"] != "admin" and restricted:
+                return JSONResponse({"detail": "Administrator required"}, 403)
+        request.state.account = user
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
-    return valid
+    return principal

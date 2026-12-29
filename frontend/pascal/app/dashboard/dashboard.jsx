@@ -1,3 +1,4 @@
+import {visiblePreset} from './automation.mjs'
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import HomeScene from './home-scene'
 import Automation from './automation.jsx'
@@ -12,8 +13,17 @@ import { FurnitureSymbol, PlanDevice, PlanFinishes, PlanLight, PlanWall } from '
 import { furnitureName } from '../furniture-labels.mjs'
 import { api, useDevices } from '../use-devices'
 import { deviceId } from '../scene.mjs'
-import { lightAt, planGeometry, sampleLayout, rooms } from './model.mjs'
+import { lightAt, rooms } from './model.mjs'
+import {useAccount} from '../session'
+import {EnergyPage, useEnergy} from './energy'
+import {Household} from './household'
+import {RoomPresets} from './presets'
+import {measurements} from './layers.mjs'
+import {villaLayout, floorPlans, utilityRoom} from './villa.mjs'
+import {LayoutDashboard, Boxes, Sparkles, Thermometer, Zap, CarFront, History, Users, BatteryMedium,
+  Droplets, Sofa, CookingPot, BedDouble, Bath, Monitor, DoorClosed, Utensils, Shirt, ShieldCheck, UserRound, Layers, ChevronRight} from 'lucide-react'
 import './dashboard.css'
+import './estate.css'
 
 const layoutUrl = `${api}/api/layouts/week-13/pascal`
 const linkLabels = { connected: '后端已连接', connecting: '连接中', disconnected: '连接已断开', paused: '已暂停' }
@@ -27,18 +37,25 @@ function timeLabel(hour) {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 }
 
-function Plan({ plan, mode, room, selectRoom, lampOn, bindings, controls, hour, fullWalls, motion, language, t, showLabels }) {
+function Plan(props) {
+  const {plan,mode,room,selectRoom,bindings,controls:all,lampOn,hour,language,t,metrics}=props
   const { x, z, w, d } = plan
-  if (mode === '3D') return <HomeScene {...{ plan, room, selectRoom, lampOn, bindings, controls, hour, fullWalls, motion, language, t, showLabels }} />
+  if (mode === '3D') return <HomeScene {...props}/>
+  const controls=all.filter(c=>c.level===plan.level)
   const { sun, angle } = lightAt(hour)
   return <svg viewBox={`${x - .48} ${z - .48} ${w + .96} ${d + .96}`} aria-label={t("家具布置户型图")}>
     <PlanFinishes />
     <defs><filter id="plan-furniture-shadow" x="-30%" y="-25%" width="160%" height="155%">
       <feDropShadow dx={Math.cos(angle) * .15} dy=".10" stdDeviation=".039" floodColor="#47372c" floodOpacity={.20 + sun * .16} />
     </filter></defs>
+    {plan.levelId && <g stroke="#495978" strokeWidth=".02">
+      <rect x="8.01" y=".03" width="3.34" height="1.5" fill="#eee2ce"/>
+      {Array.from({length:16},(_,i)=><path key={i} d={`M${8.13+i*.204} .09v1.38`}/>)}
+      <path d="M11 .8H8.5l.26 -.22m-.26 .22 .26 .22" fill="none" strokeWidth=".05"/>
+    </g>}
     {plan.rooms.map((r) => <g key={r.id} role="button" tabIndex="0" aria-label={localizedName(r, language)}
       onClick={() => selectRoom(r.id)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectRoom(r.id) } }}>
-      <rect x={r.x} y={r.z} width={r.w} height={r.d} fill={['kitchen', 'bath'].includes(r.id) ? 'url(#plan-tile)' : 'url(#plan-wood)'} />
+      <rect x={r.x} y={r.z} width={r.w} height={r.d} fill={metrics[r.id]?.color || (['kitchen', 'bath'].includes(r.id) ? 'url(#plan-tile)' : 'url(#plan-wood)')} />
       {r.id === room && <rect x={r.x + .075} y={r.z + .075} width={Math.max(0, r.w - .15)} height={Math.max(0, r.d - .15)} fill="#a4abfc" fillOpacity=".22" stroke="#4748c4" strokeWidth=".03" />}
 
     </g>)}
@@ -54,13 +71,17 @@ function Plan({ plan, mode, room, selectRoom, lampOn, bindings, controls, hour, 
     })}
     </g>
     {plan.walls.map((wall) => <PlanWall key={wall.id} wall={wall} openings={plan.openingsByWall.get(wall.id)} t={t} />)}
-    {plan.rooms.map(r => <text key={r.id} pointerEvents="none" x={r.x+r.w/2} y={r.z+r.d*.69}
+    {plan.rooms.filter(r=>!utilityRoom(r.id)).map(r => <text key={r.id} pointerEvents="none" x={r.x+r.w/2} y={r.z+r.d*.69}
       paintOrder="stroke" stroke="#fffaf4" strokeWidth=".11" fontWeight="700" fontSize=".24" textAnchor="middle"
-      fill="#26304a">{localizedName(r, language)}</text>)}
+      fill="#26304a">{localizedName(r, language)} {metrics[r.id]?.value}</text>)}
     {controls.map((control) => <PlanDevice key={control.id} control={control} language={language} />)}
   </svg>
 }
 
+const navIcons={overview:LayoutDashboard,devices:Boxes,scenes:Sparkles,climate:Thermometer,
+  energy:Zap,garage:CarFront,activity:History,household:Users}
+const roomIcons={living:Sofa,kitchen:CookingPot,bath:Bath,ensuite:Bath,bedroom:BedDouble,guest:BedDouble,
+  study:Monitor,foyer:DoorClosed,dining:Utensils,wardrobe:Shirt,laundry:Shirt,suite:BedDouble}
 const sceneIcons = { Home:House, Away:DoorOpen, Sleep:Moon }
 
 function useHouse() {
@@ -91,10 +112,17 @@ export default function Dashboard() {
   const t = (zh) => language === 'en' ? copy[zh] || zh : zh
   const say = (zh, en) => language === 'en' ? en : zh
   const describe = entry => localizedName(entry, language)
+  const {username,role}=useAccount()
+  const admin=role==='admin'
+  const energy=useEnergy()
+  const data=energy.data
+  const [view,setView]=useState('exterior')
+  const [layer,setLayer]=useState('')
   const tabs = {overview:t('总览'), devices:say('设备管理','Devices'), scenes:say('房间场景','Room scenes'),
-    climate:say('温湿度调控','Climate control'),activity:t('运行日志')}
+    climate:say('温湿度调控','Climate control'),energy:say('家庭能源','Energy'),garage:say('车库','Garage'),
+    ...(admin?{activity:t('运行日志'),household:say('用户与系统','Household')}: {})}
   const [tab, setTab] = useState('overview')
-  const [sample] = useState(sampleLayout)
+  const [sample] = useState(villaLayout)
   const [saved, setSaved] = useState(null)
   const [loading, setLoading] = useState(true)
   const [layoutError,setLayoutError] = useState(false)
@@ -109,7 +137,8 @@ export default function Dashboard() {
   const [full,setFull] = useState(false)
   const [fit,setFit] = useState(0)
   const [lighting,setLighting] = useState(false)
-  const [hour,setHour] = useState(14)
+  const [previewHour,setHour] = useState(null)
+  const hour=previewHour ?? data?.hour ?? 12
   const [liveTime,setLiveTime] = useState(false)
   const [fullWalls,setFullWalls] = useState(false)
   const [showLabels,setShowLabels] = useState(false)
@@ -119,9 +148,12 @@ export default function Dashboard() {
   const live = useDevices()
   const {home,refresh,offline} = useHouse()
   const doc = saved || sample
-  const plan = useMemo(()=>planGeometry(doc),[doc])
-  const placed = placedDevices(doc,plan,home?.devices)
-  const filterRooms = plan.sample ? plan.rooms : rooms.filter(room=>placed.some(d=>d.room===room.id))
+  const plans=useMemo(()=>floorPlans(doc),[doc])
+  const villa=plans.length===2
+  const currentView=villa ? view : 'ground'
+  const plan=plans[Number(currentView==='upper')]
+  const placed=plans.flatMap(floor=>placedDevices(doc,floor,home?.devices).map(d=>({...d,level:floor.level})))
+  const filterRooms=plan.sample ? plans.flatMap(f=>f.rooms.filter(r=>!utilityRoom(r.id))) : rooms.filter(r=>placed.some(d=>d.room===r.id))
   const roomName = id => describe(filterRooms.find(r=>r.id===id) || plan.rooms[0])
   const devices = placed.map(d=>describeDevice({...d,name:describe(d)}, live, home?.devices[d.id],language))
   const run = home?.runs?.[0]?.status === 'pending' ? home.runs[0] : home?.runs?.find(r=>r.id===runId)
@@ -162,6 +194,7 @@ export default function Dashboard() {
     return ()=>{pref.removeEventListener('change',update);window.removeEventListener('keydown',escape)}
   },[])
   function navigate(next,id='') {
+    if(next==='energy'){setLiveTime(false);setHour(null)}
     setTab(next);setSelected(id);setSearch('');setCategory('');setError('')
     window.scrollTo(0,0)
   }
@@ -185,74 +218,107 @@ export default function Dashboard() {
     } finally { setStarting(false) }
   }
   const send = (id,key,value) => live.device(id).request(key,value)
-  function selectRoom(id) {setRoom(plan.sample ? id : '');setSelected('')}
+  function selectRoom(id) {
+    const target=plans.find(f=>f.rooms.some(r=>r.id===id))
+    if(layer==='solar')setLayer('')
+    setRoom(utilityRoom(id)?'':id);setSelected('')
+    if(id && villa) setView(target?.level?'upper':'ground')
+    if(!id && mode==='3D') {setView('exterior');setLayer('')}
+  }
+  function changeView(next) {
+    setRoom('');setSelected('');setZoom(100)
+    if(next!=='exterior' && layer==='solar')setLayer('')
+    if(next==='2D') {
+      setMode('2D')
+      if(view!=='upper') setView('ground')
+    } else {
+      setMode('3D');setView(next)
+    }
+    if(next==='exterior') setLayer('')
+  }
   function focusDevice(device) {
-    setFull(false);setRoom(device.room);setSelected(device.id)
+    setFull(false);selectRoom(device.room);setSelected(device.id)
     requestAnimationFrame(()=>{
       const item = document.getElementById('device-'+device.id)
       item?.focus({preventScroll:true})
       item?.scrollIntoView({block:'nearest'})
     })
   }
-  const controls = devices.map(d=>({...d,label:room===d.room||selected===d.id,
+  const controls = devices.map(d=>({...d,label:room===(d.physicalRoom||d.room)||selected===d.id,
     select:()=>focusDevice(d),status:[d.status,d.result].filter(Boolean).join(' · ')}))
-  const filters = <select aria-label={t('按房间筛选')} value={room} onChange={e=>{setRoom(e.target.value);setSelected('')}}>
+  const filters = <select aria-label={t('按房间筛选')} value={room} onChange={e=>selectRoom(e.target.value)}>
     <option value="">{t('全屋')}</option>{filterRooms.map(r=><option key={r.id} value={r.id}>{describe(r)}</option>)}
   </select>
   const visible = devices.filter(d=>(!room||room===d.room) && (!category||d.type===category) &&
     (d.name+' '+roomName(d.room)+' '+d.id).toLowerCase().includes(search.trim().toLowerCase()))
   const cards = visible.map(d=><DeviceCard key={d.id} device={d} roomName={roomName(d.room)}
-    history={id=>navigate('activity',id)} send={send} selected={selected===d.id}/>)
+    history={admin?id=>navigate('activity',id):null} send={send} selected={selected===d.id}/>)
   const stats = Object.values(home?.climate || {}).filter(c=>!c.offline)
   const mean = key=>Math.round(stats.reduce((sum,c)=>sum+c[key],0)/stats.length*10)/10
   const status = {pending:say('执行中','Running'),failed:say('执行失败','Failed'),succeeded:say('已完成','Completed'),
     partial:say('部分完成','Partially applied'),skipped:say('已跳过','Skipped')}
   const scenes = home?.scenes || []
   const typeNames = {Light:'照明',Appliance:'环境设备',Climate:'空调',Curtains:'窗帘',TV:'电视',Sensor:'传感器',Vacuum:'扫地机器人',Hood:'油烟机',Outlet:'插座',Router:'路由器'}
-  return <main className="dashboard">
-    <header className="haven-header dash-header">
+  const metrics=measurements(layer,filterRooms,devices,home?.climate,data,language==='en')
+  const exterior=currentView==='exterior' && mode==='3D'
+  const onGarage=()=>{setFull(false);navigate('garage')}
+  const viewOptions=villa ? {exterior:say('外观','Exterior'),ground:say('一楼','Ground'),upper:say('二楼','Upper'),split:say('分层','Exploded'),'2D':'2D'} : {'3D':'3D','2D':'2D'}
+  const layers={'':say('标准视图','Standard'),temperature:say('温度','Temperature'),humidity:say('湿度','Humidity'),
+    lights:say('照明','Lighting'),power:say('实时用电','Power'),presence:say('人员感应','Presence'),
+    security:say('传感器与安全','Security'),...(villa?{solar:say('光伏','Solar')}: {})}
+  const modelProps={plan,plans,room,selectRoom,bindings:doc.bindings,controls,mode,hour,fullWalls,motion,
+    language,t,showLabels,view:currentView,metrics,energy:data,onGarage,lampOn:controls.find(d=>d.id===deviceId)?.active}
+  const roleName=admin?say('管理员','Administrator'):say('住户','Resident')
+  const RoleIcon=admin?ShieldCheck:UserRound
+  return <main className="dashboard" data-role={role}>
+    <aside className="home-nav">
       <HavenBrand language={language}/>
-      <nav aria-label={t('控制台导航')}>{Object.entries(tabs).map(([id,name])=>
-        <button key={id} aria-current={tab===id?'page':undefined} onClick={()=>navigate(id)}>{name}</button>)}</nav>
-      <div className="dash-header-controls">
-        <span className="haven-connection" data-connected={live.link==='connected'}>{t(linkLabels[live.link])}</span>
-        <HavenLanguage language={language} onChange={setLanguage}/>
+      <nav aria-label={t('控制台导航')}>{Object.entries(tabs).map(([id,name])=>{
+        const Icon=navIcons[id]
+        return <button key={id} aria-current={tab===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={18}/>{name}</button>
+      })}</nav>
+      <div className="profile-box"><RoleIcon size={20}/><span>{username}<small>{roleName}</small></span>
         <button title={say('退出登录','Sign out')} aria-label={say('退出登录','Sign out')} onClick={async()=>{
-          try { await request('/api/session',{method:'DELETE'}); location.reload() }
-          catch(e) { setError(e.message) }
+          try {
+            await request('/api/session',{method:'DELETE'})
+            try{localStorage.setItem('haven-account',String(Date.now()))}finally{location.reload()}
+          } catch {setError(say('退出失败，请重试。','Could not sign out. Try again.'))}
         }}><LogOut size={18}/></button>
       </div>
-    </header>
+    </aside>
     <div className="dash-content">
-      <section className="dash-hero">
-        <h1>{tab==='overview'?t('住宅控制台'):tabs[tab]}</h1>
-        {tab==='overview' && <div className="dash-meta">
-          <span>{say('模拟住宅','Simulated home')}</span>
-          {stats.length>0 && <span>{say('室内平均','Indoor average')} · {mean('temperature')} °C · {mean('humidity')}%</span>}
+      <header className="home-top">
+        <h1>{tab==='overview'?(admin?say('家庭管理中心','Control center'):say('我的家','My home')):tabs[tab]}</h1>
+        {stats.length>0 && <div className="top-numbers">
+          <button onClick={()=>navigate('climate')}><Thermometer/>{mean('temperature')}°C <Droplets/>{mean('humidity')}%</button>
+          {data && <button onClick={()=>navigate('energy')}><Zap/>{data.homeKW+data.evKW<1?Math.round(1000*(data.homeKW+data.evKW))+' W':(data.homeKW+data.evKW).toFixed(2)+' kW'} <BatteryMedium/>{Math.round(data.batteryPct)}%</button>}
         </div>}
-        <button className="dash-primary" disabled={saving||loading||layoutError} onClick={openEditor}>
-          <PencilLine size={16}/>{say('编辑户型','Edit floor plan')}
-        </button>
-      </section>
+        <span className="haven-connection" data-connected={live.link==='connected'}><span>{t(linkLabels[live.link])}</span><small>{live.link==='connected'?say('在线','Online'):t(linkLabels[live.link])}</small></span>
+        <HavenLanguage language={language} onChange={setLanguage}/>
+        {admin && <button className="dash-primary" disabled={saving||loading||layoutError} onClick={openEditor}>
+          <PencilLine size={15}/>{say('编辑户型','Edit floor plan')}</button>}
+      </header>
       {(offline||layoutError||error) && <div role="alert" className="dash-notice">{error||say('数据暂不可用，请重新加载。','Home data unavailable. Reload to continue.')}
         <button onClick={()=>{setError('');refresh();load()}}>{say('重试','Retry')}</button></div>}
       {unavailable ? <p role="status">{!offline&&!layoutError && t('正在加载户型')}</p> : tab==='overview' ? <>
-        <section className="dash-scenes" aria-label={t('场景')}>
-          {scenes.filter(s=>!s.room).map(s=>{
-            const Icon=sceneIcons[s.id]||SlidersHorizontal
-            return <button key={s.id} disabled={starting || run?.status==='pending'||!devices.length}
-              onClick={()=>runScene(s).catch(e=>setError(e.message))}><Icon size={16}/>{describe(s)}</button>
-          })}
-          <button onClick={()=>navigate('scenes')}>{say('房间预设','Room presets')} →</button>
-          {run && <span role="status" data-result={run.status}>{describe(run)} · {status[run.status]}
-            {run.actions.some(a=>a.status==='timed_out') && ' · '+t('命令超时')}</span>}
-        </section>
         <div className="dash-grid">
           <section className="dash-panel dash-plan" data-full={full}>
-            <header><div><h2>{room && room!=='hall' && mode==='3D' && plan.sample ? roomName(room) : t('户型图')}</h2><small>{saved?t('已保存的户型'):t('示例户型')}</small></div>
-              <div className="dash-tools">
-                {['2D','3D'].map(view=><button key={view} aria-pressed={mode===view} onClick={()=>setMode(view)}>{view}</button>)}
-                {mode==='3D'?<>
+            <header>
+              <div className="home-heading"><h2>{room && mode==='3D' && plan.sample ? roomName(room) : villa?say('云栖别墅','Willow House'):t('户型图')}</h2>
+                <small>{saved?t('已保存的户型'):t('示例户型')}{villa && ' · '+say('两层住宅','2 floors')}</small></div>
+              <div className="view-tabs">{Object.entries(viewOptions).map(([id,label])=>
+                <button key={id} aria-pressed={mode==='2D'?id==='2D':villa?view===id:id==='3D'} onClick={()=>changeView(id)}>{label}</button>)}</div>
+            </header>
+            <div className="map-tools dash-tools">
+              {plan.sample && <label><Layers size={15}/><select aria-label={say('信息图层','Map layer')} value={layer} onChange={e=>{
+                const next=e.target.value
+                if(next==='presence')changeView('ground')
+                else if(next==='solar'){changeView('exterior');setLiveTime(false);setHour(null)}
+                else if(next && exterior)changeView('ground')
+                setLayer(next)
+              }}>{Object.entries(layers).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>}
+              {mode==='3D'&&exterior ? <button onClick={onGarage}><CarFront size={16}/>{data?.garage.open?say('车库已开','Garage open'):say('查看车库','View garage')}</button> :
+                mode==='3D'?<>
                   <button aria-pressed={fullWalls} onClick={()=>setFullWalls(!fullWalls)}>{t(fullWalls?'完整墙体':'剖切墙体')}</button>
                   <button aria-pressed={showLabels} onClick={()=>setShowLabels(!showLabels)}>{say(plan.sample && (!room || room==='hall') ? '房间标签' : '设备标签','Labels')}</button>
                 </>:<>
@@ -261,30 +327,57 @@ export default function Dashboard() {
                   <button disabled={zoom>=200} aria-label={t('放大')} onClick={()=>setZoom(zoom+25)}>+</button>
                 </>}
                 <button aria-expanded={lighting} onClick={()=>setLighting(!lighting)}><Sun size={16}/>{timeLabel(hour)}</button>
-                <button aria-label={say('适配视图','Fit view')} onClick={()=>{setFit(fit+1);setZoom(100);selectRoom('')}}><Scan size={17}/></button>
+                <button aria-label={say('适配视图','Fit view')} onClick={()=>{setFit(fit+1);setZoom(100);setRoom('');setSelected('')}}><Scan size={17}/></button>
                 <button aria-label={say('全屏','Fullscreen')} aria-pressed={full} onClick={()=>setFull(!full)}>{full?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button>
               </div>
-            </header>
             {lighting && <div className="dash-daylight">
-              <label>{t('光影时间')}<input type="range" min="0" max="23.75" step=".25" value={hour} disabled={liveTime} onChange={e=>setHour(+e.target.value)}/></label>
-              {[14,21].map(h=><button key={h} onClick={()=>{setLiveTime(false);setHour(h)}}>{t(h===14?'白天':'夜晚')}</button>)}
+              <button aria-pressed={previewHour==null} onClick={()=>{setLiveTime(false);setHour(null)}}>{say('能源时钟','Energy clock')}</button>
+              <label>{say('光影预览','Light preview')}<input type="range" min="0" max="23.75" step=".25" value={hour} disabled={liveTime} onChange={e=>setHour(+e.target.value)}/></label>
+              {[14,17.5,21].map(h=><button key={h} onClick={()=>{setLiveTime(false);setHour(h)}}>{h===17.5?say('日落','Sunset'):t(h===14?'白天':'夜晚')}</button>)}
               <label><input type="checkbox" checked={liveTime} onChange={e=>setLiveTime(e.target.checked)}/> {t('跟随系统时间')}</label>
             </div>}
             <div className={'dash-map dash-map-'+mode}><div style={mode==='2D'?{width:zoom+'%',height:zoom+'%'}:undefined}>
-              <Plan key={fit} {...{plan,mode,room,selectRoom,controls,hour,fullWalls,motion,language,t,showLabels}}
-                lampOn={controls.find(d=>d.id===deviceId)?.active} bindings={doc.bindings}/>
+              <Plan key={fit} {...modelProps}/>
+              {exterior && data && <button className="solar-chip" onClick={()=>{setFull(false);navigate('energy')}}>
+                <Sun size={17}/>{previewHour!=null ? say('光影预览','Light preview')+' · '+timeLabel(hour) :
+                  say('太阳能','Solar')+' '+data.solarKW.toFixed(2)+' kW'}
+                {previewHour==null && layer==='solar' && ' · '+Math.round(data.batteryPct)+'% '+say('电量','stored')}</button>}
+              {layer==='security' && data && <button className="solar-chip" onClick={onGarage}>
+                {say('车库','Garage')} · {data.fault?say('故障','Fault'):data.garage.obstructed?say('有障碍物','Blocked'):data.garage.position?say('未关闭','Unsecured'):say('已关闭','Closed')}</button>}
             </div></div>
             <footer>{plan.sample ? <div className="room-strip" role="group" aria-label={say('房间视图','Room views')}>
-              <button aria-pressed={!room} onClick={()=>selectRoom('')}>{t('全屋')}</button>
-              {plan.rooms.filter(r=>r.id!=='hall').map(r=>
-                <button key={r.id} aria-pressed={room===r.id} onClick={()=>selectRoom(r.id)}>{describe(r)}</button>)}
-            </div> : mode==='2D'?t('点击房间筛选设备，点击设备标记定位控制项。'):say('拖动旋转，滚动缩放。','Drag to orbit, scroll to zoom.')}</footer>
+              <button aria-pressed={!room} onClick={()=>selectRoom('')}><House size={17}/>{t('全屋')}</button>
+              {filterRooms.map(r=>{
+                const Icon=roomIcons[r.id]||House
+                return <button key={r.id} aria-pressed={room===r.id} onClick={()=>selectRoom(r.id)}><Icon size={17}/>{describe(r)}</button>
+              })}
+            </div> : say('拖动旋转，滚动缩放。','Drag to orbit, scroll to zoom.')}</footer>
           </section>
-          <section className="dash-panel dash-list"><header><h2>{t('房间设备')} · {visible.length}</h2>{filters}</header>
-            <div>{cards.length?cards:<p>{say('此处暂无设备','No devices here')}</p>}</div>
-          </section>
+          <div className="estate-controls">
+        <section className="dash-scenes" aria-label={t('场景')}>
+          <header><b>{say('快捷场景','Quick scenes')}</b><button onClick={()=>navigate('scenes')}>{say('全部场景','All scenes')} <ChevronRight size={14}/></button></header>
+          {scenes.filter(s=>!s.room && visiblePreset(s,admin)).map(s=>{
+            const Icon=sceneIcons[s.id]||SlidersHorizontal
+            return <button key={s.id} disabled={starting || run?.status==='pending'||!devices.length}
+              onClick={()=>runScene(s).catch(e=>setError(e.message))}><Icon size={16}/>{describe(s)}</button>
+          })}
+
+          {run && <span role="status" data-result={run.status}>{describe(run)} · {status[run.status]}
+            {run.actions.some(a=>a.status==='timed_out') && ' · '+t('命令超时')}</span>}
+        </section>
+            <section className="dash-panel dash-list"><header><h2>{t('房间设备')} · {visible.length}</h2>{filters}</header>
+              <div key={room}>
+                <RoomPresets {...{room,home,language,runScene,run,devices,refresh,admin}}/>
+                {cards.length?cards:<p>{say('此处暂无设备','No devices here')}</p>}
+              </div>
+            </section>
+          </div>
         </div>
-      </> : tab==='devices' ? <section className="dash-panel">
+      </> : tab==='energy'||tab==='garage' ? <>
+        {tab==='garage' && villa && <div className="garage-preview"><HomeScene {...modelProps} view="exterior"
+          room="" metrics={{}} showLabels={false} onGarage={()=>navigate('overview')}/></div>}
+        <EnergyPage {...{energy,language,admin}} garage={tab==='garage'}/>
+      </> : tab==='household' && admin ? <Household {...{say,home,devices,energy}}/> : tab==='devices' ? <section className="dash-panel">
         <header><input type="search" aria-label={say('搜索设备','Search devices')} value={search} placeholder={say('搜索设备或房间','Search devices or rooms')} onChange={e=>setSearch(e.target.value)}/>
           {filters}<select aria-label={say('类别','Category')} value={category} onChange={e=>setCategory(e.target.value)}>
             <option value="">{say('所有类别','All categories')}</option>
@@ -293,7 +386,7 @@ export default function Dashboard() {
           <button onClick={()=>{selectRoom('');setSearch('');setCategory('')}}>{say('重置','Reset')}</button>
         </header>
         <div className="device-directory">{cards.length?cards:<p>{say('没有匹配设备','No matching devices')}</p>}</div>
-      </section> : <Automation key={tab} {...{tab,language,room,home,refresh,devices,runScene,run,send,live}} selectedDevice={selected}/>}
+      </section> : <Automation key={tab} {...{tab,language,room,home,refresh,devices,runScene,run,send,live,admin,username}} selectedDevice={selected}/>}
     </div>
   </main>
 }
