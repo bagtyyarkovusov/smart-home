@@ -162,7 +162,7 @@ export function planGeometry(document) {
     openings.push(node)
     openingsByWall.set(wallId, openings)
   }
-  const items = nodes.filter(n => n.type === 'item' && n.asset?.id !== 'wall-ac')
+  const items = nodes.filter(n => n.type === 'item' && n.asset?.attachTo !== 'wall-side')
   // Older Haven documents predate the version marker. Look for the family of
   // sample nodes rather than using the presence of one editable wall.
   const version = document.scene.nodes.level_demo?.metadata?.havenVersion

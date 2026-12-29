@@ -151,12 +151,12 @@ function Television({ active, motion }) {
   </group>
 }
 
-function Furniture({ item, linked, lit, onSelect, motion }) {
+function Furniture({ item, linked, lit, onSelect, motion, brightness }) {
   const { scene } = useGLTF(item.asset.src)
   const scale = (item.asset.scale || [1, 1, 1]).map((value, index) => value * (item.scale?.[index] ?? 1))
   return <group position={item.position} rotation={item.rotation} onClick={onSelect}>
     <Clone object={scene} scale={scale} castShadow receiveShadow />
-    {linked && <FadeLight color="#ffbb68" at={[0, item.asset.dimensions[1] * .83, 0]} active={lit} intensity={27} distance={4} motion={motion} />}
+    {linked && <FadeLight color="#ffbb68" at={[0, item.asset.dimensions[1] * .83, 0]} active={lit} intensity={27 * (brightness ?? 100) / 100} distance={4} motion={motion} />}
   </group>
 }
 
@@ -343,10 +343,10 @@ export default function HomeScene({ plan, room, selectRoom, bindings, lampOn, co
     {plan.items.filter(({ asset }) => asset?.src?.startsWith('/models/')).map((item) => {
       const linked = bindings[item.id] === deviceId
       return <Suspense key={item.id} fallback={null}>
-        <Furniture item={item} linked={linked} motion={motion} lit={linked && lampOn} onSelect={linked ? (event) => { event.stopPropagation(); lamp?.select() } : undefined} />
+        <Furniture brightness={lamp?.brightness} item={item} linked={linked} motion={motion} lit={linked && lampOn} onSelect={linked ? (event) => { event.stopPropagation(); lamp?.select() } : undefined} />
       </Suspense>
     })}
-    {controls.map((control) => <Fixture key={control.id} control={control} overlay={overlay} motion={motion} showControl={showLabels && (!room || room === control.room || Boolean(control.panel))} />)}
+    {controls.map((control) => <Fixture key={control.id} control={control} overlay={overlay} motion={motion} showControl={showLabels && (!room || room === control.room)} />)}
     </Canvas>
   </div>
 }

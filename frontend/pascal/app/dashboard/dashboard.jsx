@@ -12,7 +12,7 @@ import { FurnitureSymbol, PlanDevice, PlanFinishes, PlanLight, PlanWall } from '
 import { furnitureName } from '../furniture-labels.mjs'
 import { api, useDevices } from '../use-devices'
 import { deviceId } from '../scene.mjs'
-import { lightAt, planGeometry, sampleLayout } from './model.mjs'
+import { lightAt, planGeometry, sampleLayout, rooms } from './model.mjs'
 import './dashboard.css'
 
 const layoutUrl = `${api}/api/layouts/week-13/pascal`
@@ -118,9 +118,10 @@ export default function Dashboard() {
   const doc = saved || sample
   const plan = useMemo(()=>planGeometry(doc),[doc])
   const placed = placedDevices(doc,plan,home?.devices)
-  const roomName = id => describe(plan.rooms.find(r=>r.id===id) || plan.rooms[0])
+  const filterRooms = plan.sample ? plan.rooms : rooms.filter(room=>placed.some(d=>d.room===room.id))
+  const roomName = id => describe(filterRooms.find(r=>r.id===id) || plan.rooms[0])
   const devices = placed.map(d=>describeDevice({...d,name:describe(d)}, live, home?.devices[d.id],language))
-  const run = home?.runs?.find(r=>r.id===runId)
+  const run = home?.runs?.[0]?.status === 'pending' ? home.runs[0] : home?.runs?.find(r=>r.id===runId)
   const unavailable = loading || layoutError || offline || !home
 
   useEffect(()=>{
@@ -181,7 +182,7 @@ export default function Dashboard() {
     } finally { setStarting(false) }
   }
   const send = (id,key,value) => live.device(id).request(key,value)
-  function selectRoom(id) {setRoom(id);setSelected('')}
+  function selectRoom(id) {setRoom(plan.sample ? id : '');setSelected('')}
   function focusDevice(device) {
     setFull(false);setRoom(device.room);setSelected(device.id)
     requestAnimationFrame(()=>{
@@ -192,8 +193,8 @@ export default function Dashboard() {
   }
   const controls = devices.map(d=>({...d,yOffset:-.24,label:room===d.room||selected===d.id,
     select:()=>focusDevice(d),status:[d.status,d.result].filter(Boolean).join(' · ')}))
-  const filters = <select aria-label={t('按房间筛选')} value={room} onChange={e=>selectRoom(e.target.value)}>
-    <option value="">{t('全屋')}</option>{plan.rooms.map(r=><option key={r.id} value={r.id}>{describe(r)}</option>)}
+  const filters = <select aria-label={t('按房间筛选')} value={room} onChange={e=>{setRoom(e.target.value);setSelected('')}}>
+    <option value="">{t('全屋')}</option>{filterRooms.map(r=><option key={r.id} value={r.id}>{describe(r)}</option>)}
   </select>
   const visible = devices.filter(d=>(!room||room===d.room) && (!category||d.type===category) &&
     (d.name+' '+roomName(d.room)+' '+d.id).toLowerCase().includes(search.trim().toLowerCase()))

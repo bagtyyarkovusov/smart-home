@@ -39,11 +39,12 @@ function ItemForm({ row, language }) {
       <input name="itemName" defaultValue={name} required pattern=".*\S.*" maxLength={80} />
     </label>
     <label>{phrase('房间', 'Room')}
-      <select name="room" defaultValue={item.metadata?.roomId || ''}>
+      <select name="room" disabled={Boolean(row.configuredRoom)} defaultValue={row.configuredRoom || item.metadata?.roomId || ''}>
         <option value="">{phrase('根据位置自动匹配', 'Auto by position')}</option>
         <RoomOptions language={language} />
       </select>
     </label>
+    {row.configuredRoom && <small>{phrase('设备的自动化房间由配置指定。','Automation room is set by device configuration.')}</small>}
     {wallMounted ? <small>{phrase('请在属性面板中调整壁挂位置。', 'Use the inspector to adjust the wall mount.')}</small> :
       <div className="catalog-filters">
         <label>{t('X（厘米）')}<input name="x" type="number" step="any" defaultValue={+(x * 100).toFixed(5)} required /></label>

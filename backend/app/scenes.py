@@ -295,9 +295,21 @@ class SceneStrategy:
         )
 
     def recover(self):
-        for run in self.runs:
-            if run["status"] == "pending":
-                self._complete(run)
+        pending = [run for run in self.runs if run["status"] == "pending"]
+        if pending:
+            self.task = asyncio.create_task(self._settle_interrupted(pending))
+
+    async def _settle_interrupted(self, runs):
+        # Only Control may decide the outcome of an accepted command. On restart
+        # it waits out outstanding deadlines without sending anything twice.
+        for run in runs:
+            for action in run["actions"]:
+                if action["status"] in {"waiting", "pending"}:
+                    while (
+                        record := self.store.get_command(action["requestId"])
+                    ) and record.status == "pending":
+                        await asyncio.sleep(0.05)
+            self._complete(run)
 
     def _complete(self, run):
         for action in run["actions"]:
@@ -388,8 +400,9 @@ class SceneStrategy:
                 action["status"] = record.status.value
         except sqlite3.Error:
             logging.exception("Scene execution interrupted")
-        finally:
-            self._complete(run)
+            await self._settle_interrupted([run])
+            return
+        self._complete(run)
 
     async def stop(self):
         if self.task:

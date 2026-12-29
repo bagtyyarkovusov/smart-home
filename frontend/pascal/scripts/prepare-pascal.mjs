@@ -42,7 +42,7 @@ for (const axis of [0, 1, 2]) {
 panel = replaceOnce(panel, "import { AuthoredParams } from './authored-params.js';",
   "import { AuthoredParams } from './authored-params.js';\nimport { boundedAcPosition } from '../../../../../app/scene.mjs';",
   'the wall AC inspector import')
-panel = replaceOnce(panel, '        useScene.getState().updateNode(selectedId, updates);', `        if (n.asset.id === 'wall-ac' && (updates.position || updates.scale)) {
+panel = replaceOnce(panel, '        useScene.getState().updateNode(selectedId, updates);', `        if (['wall-ac','wall-curtain'].includes(n.asset.id) && (updates.position || updates.scale)) {
             const wall = useScene.getState().nodes[n.parentId];
             const position = boundedAcPosition({ ...n, ...updates }, wall, updates.position ?? n.position);
             if (!position) return;
@@ -52,13 +52,13 @@ panel = replaceOnce(panel, '        useScene.getState().updateNode(selectedId, u
 const depthControl = `_jsx(SliderControl, { label: _jsxs(_Fragment, { children: ["Z", _jsx("sub", { className: "ml-[1px] text-[11px] opacity-70", children: i18n._({ id: 'node.item.panel.pos', message: 'pos' }) })] })`
 const rotationSection = `_jsxs(PanelSection, { title: i18n._({ id: 'node.item.panel.rotation'`
 for (const control of [depthControl, rotationSection]) {
-  panel = replaceOnce(panel, control, `node.asset.id !== 'wall-ac' && ${control}`, 'fixed wall AC controls')
+  panel = replaceOnce(panel, control, `!['wall-ac','wall-curtain'].includes(node.asset.id) && ${control}`, 'fixed wall AC controls')
 }
 if (source !== panel) await writeFile(panelPath, panel)
 
 await patchPascal('nodes/dist/item/definition.edit.js',
   '            return [itemWallRotateHandle(), itemWallMoveHandle()];',
-  `            return node.asset.id === 'wall-ac' ? [itemWallMoveHandle()] : [itemWallRotateHandle(), itemWallMoveHandle()];`,
+  `            return ['wall-ac','wall-curtain'].includes(node.asset.id) ? [itemWallMoveHandle()] : [itemWallRotateHandle(), itemWallMoveHandle()];`,
   'the wall AC rotation handle')
 
 // Preview mounts a separate viewer. The host's confirmed-state scene elements belong there too.
@@ -70,5 +70,5 @@ await patchPascal('editor/src/components/editor/index.tsx',
 // The host drives the louver directly, so the static batch must exclude this item.
 await patchPascal('nodes/dist/shared/node-batch/batchable.js',
   'excluded: (node) => Boolean(node.asset?.interactive?.effects?.some',
-  "excluded: (node) => node.asset?.id === 'wall-ac' || Boolean(node.asset?.interactive?.effects?.some",
+  "excluded: (node) => ['wall-ac','wall-curtain'].includes(node.asset?.id) || Boolean(node.asset?.interactive?.effects?.some",
   'the wall AC batching exclusion')

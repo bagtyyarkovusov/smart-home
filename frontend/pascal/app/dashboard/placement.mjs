@@ -1,5 +1,5 @@
 import { curtainMount, devices } from './model.mjs'
-import { deviceId, acDeviceId, findBoundItem, mountedPlanPosition } from '../scene.mjs'
+import { deviceId, acDeviceId, curtainId, findBoundItem, mountedPlanPosition } from '../scene.mjs'
 
 const positions = {
   tv: [4.70, 1.32, 1.49], outlet: [.4, .5, 3.05], presence: [2.48, 1.55, .16],
@@ -20,17 +20,17 @@ export function placedDevices(document, plan, registry = {}) {
   return catalog.flatMap(device => {
     const { id } = device
     const room = plan.rooms.find(r => r.id === device.room)
-    if (id === deviceId || id === acDeviceId) {
+    if (id === deviceId || id === acDeviceId || (id === curtainId && Object.values(document.bindings).includes(curtainId))) {
       const item = findBoundItem(nodes, document.bindings, id)
       if (!item) return []
       const wall = nodes[item.parentId]
       const [x,z] = id === deviceId ? [item.position[0], item.position[2]] : mountedPlanPosition(item, wall)
       const position = [x,item.position[1]+item.asset.dimensions[1]+.2,z]
       const rotation = id === acDeviceId ? -Math.atan2(wall.end[1]-wall.start[1], wall.end[0]-wall.start[0]) + item.rotation[1] : 0
-      const inferred = plan.rooms.find(r=>x>=r.x&&x<=r.x+r.w&&z>=r.z&&z<=r.z+r.d)
-      const roomId = item.metadata?.roomId || inferred?.id || device.room
       const label = item.name && item.name !== item.asset.name ? {name:item.name,english:item.name} : {}
-      return [{...device, ...label, position, rotation, room:plan.sample ? roomId : 'living'}]
+      const mount = id === curtainId ? {position,width:item.asset.dimensions[0],height:item.asset.dimensions[1],
+        angle:Math.atan2(wall.end[1]-wall.start[1],wall.end[0]-wall.start[0])} : undefined
+      return [{...device, ...label, position, rotation, mount}]
     }
     if (!plan.sample || !room) return []
     if (device.type === 'Curtains') {

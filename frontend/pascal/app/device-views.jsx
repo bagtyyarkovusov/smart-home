@@ -35,7 +35,7 @@ export function confirmedStatus(states, climate) {
   )
   return {
     on, label,
-    summary: climate && mode && target
+    summary: states?.opening ? states.opening.value + '%' : climate && mode && target
       ? [label, modeLabel(mode.value), target.value + ' °C'].join(' · ')
       : states?.brightness ? label + ' · ' + states.brightness.value + '%' : label,
     updatedAt: latest?.updatedAt,
@@ -46,18 +46,23 @@ export function confirmedStatus(states, climate) {
 export function DeviceControls({ item, id, device, climate }) {
   const { states, capabilities, command, error, request, checkCommandStatus } = device
   const status = confirmedStatus(states, climate)
-  const disabled = !states?.power || command?.status === 'pending'
+  const curtain = item.asset.id === 'wall-curtain'
+  const disabled = !(states?.power || states?.opening) || command?.status === 'pending'
   const target = capabilities?.targetTemperature
-  const title = climate ? phrase('智慧家居温控', 'Smart Home climate') : t('智慧家居电源控制')
+  const title = curtain ? phrase('窗帘开度','Curtain opening') : climate ? phrase('智慧家居温控', 'Smart Home climate') : t('智慧家居电源控制')
   return <section className="power-panel" aria-label={title}>
     <strong>{title}</strong>
     <p>{item.name !== item.asset.name ? item.name : furnitureName(item.asset, savedLanguage())} · {id}</p>
-    <p role="status">{climate ? phrase('已确认设置', 'Confirmed settings') : t('已确认电源状态')} · <b>{status.summary}</b></p>
+    <p role="status">{climate || curtain ? phrase('已确认设置', 'Confirmed settings') : t('已确认电源状态')} · <b>{status.summary}</b></p>
     {status.updatedAt && <time dateTime={status.updatedAt}>{status.updatedAt}</time>}
-    <div className="power-actions" role="group" aria-label={phrase('电源', 'Power')}>
+    {curtain ? <label>{title}
+      <select disabled={disabled} value={states?.opening?.value ?? ''} onChange={e=>request('opening',+e.target.value)}>
+        {Array.from({length:101},(_,v)=><option key={v} value={v}>{v}%</option>)}
+      </select>
+    </label> : <div className="power-actions" role="group" aria-label={phrase('电源', 'Power')}>
       {[true, false].map((value) => <button key={String(value)} onClick={() => request('power', value)}
         aria-pressed={states?.power?.value === value} disabled={disabled}>{t(value ? '开启' : '关闭')}</button>)}
-    </div>
+    </div>}
     {capabilities?.brightness && <label>{phrase('亮度', 'Brightness')}
       <select value={states?.brightness?.value ?? ''} disabled={disabled}
         onChange={(event) => request('brightness', Number(event.target.value))}>
@@ -108,8 +113,10 @@ export function DevicePlan({ item, point, states, climate }) {
       if (!determinant) return
       const linearInverse = new DOMMatrix([d / determinant, -b / determinant, -c / determinant, a / determinant, 0, 0])
       const right = svg.getBoundingClientRect().right
-      const offset = matrix.e + 14 + width <= right ? 14 : -(width + 14)
-      const { a: x, b: y, c: z, d: w, e, f } = linearInverse.translate(offset, 12)
+      // Keep status outside Pascal's central room labels.
+      const left = svg.getBoundingClientRect().left
+      const offset = matrix.e - left > width + 18 ? -(width + 14) : Math.min(14,right-matrix.e-width)
+      const { a: x, b: y, c: z, d: w, e, f } = linearInverse.translate(offset, climate ? 16 : -24)
       node.setAttribute('transform', 'matrix(' + [x, y, z, w, e, f].join(' ') + ')')
     }
     const changes = new MutationObserver(update)
@@ -125,7 +132,7 @@ export function DevicePlan({ item, point, states, climate }) {
   const [x, z] = point
   const status = confirmedStatus(states, climate)
   const width = climate ? 140 : 94
-  const name = climate ? phrase('壁挂空调', 'wall AC') : phrase('落地灯', 'floor lamp')
+  const name = item.asset.id === 'wall-curtain' ? phrase('智能窗帘','smart curtain') : climate ? phrase('壁挂空调', 'wall AC') : phrase('落地灯', 'floor lamp')
   return <g transform={'translate(' + x + ' ' + z + ')'} aria-label={'2D ' + name + ' · ' + status.summary}>
     {!climate && <circle r={0.29} fill="none" stroke={status.on ? '#c47a15' : '#2457b8'} strokeWidth={0.025} pointerEvents="none" />}
     <g ref={badge}>
@@ -162,6 +169,16 @@ export function DeviceScene({ item, states, climate, snapshot }) {
   useFrame((_frame, delta) => {
     const rendered = sceneRegistry.nodes.get(item.id) ?? null
     if (rendered !== anchor) setAnchor(rendered)
+    if (states?.opening && rendered) {
+      const fraction = 1 - .88 * states.opening.value / 100
+      for (let i=0;i<32;i++) {
+        const pleat = rendered.getObjectByName('Pleat_'+i)
+        if (!pleat) break
+        pleat.scale.x = fraction
+        const edge = i < 16 ? -.8 : .8
+        pleat.position.x = edge + (-.775 + .05*i - edge)*fraction
+      }
+    }
     if (!climate || !rendered || !knownPower) return
     const previous = motion.current
     // Pascal clones each GLB. Only this placed item's hinge receives the confirmed pose.
@@ -178,7 +195,7 @@ export function DeviceScene({ item, states, climate, snapshot }) {
   })
   if (!anchor) return null
   const height = item.asset.dimensions[1] * (liveScale ?? item.scale)[1]
-  const name = climate ? phrase('壁挂空调', 'wall AC') : phrase('落地灯', 'floor lamp')
+  const name = item.asset.id === 'wall-curtain' ? phrase('智能窗帘','smart curtain') : climate ? phrase('壁挂空调', 'wall AC') : phrase('落地灯', 'floor lamp')
   return createPortal(<>
     {!climate && status.on && <pointLight position={[0, height * 0.88, 0]} color="#ffc28a" intensity={32 * (states?.brightness?.value ?? 100) / 100} distance={3.2} />}
     <Html position={climate ? [0, 0.43, 0.11] : [0, height + 0.28, 0]} center

@@ -6,7 +6,9 @@ export NEXT_TELEMETRY_DISABLED=1
 export SMART_HOME_DB_PATH="${SMART_HOME_DB_PATH:-$PWD/backend/data/haven.sqlite3}"
 if [[ "$SMART_HOME_DB_PATH" != /* ]]; then export SMART_HOME_DB_PATH="$PWD/$SMART_HOME_DB_PATH"; fi
 if [[ ! -x backend/.venv/bin/python ]]; then uv venv --python 3.12 backend/.venv; fi
-uv pip install --python backend/.venv/bin/python -r backend/pyproject.toml --extra dev
+if [[ "${HAVEN_REUSE_BUILD:-0}" != 1 ]] || ! backend/.venv/bin/python -c 'import fastapi, uvicorn, websockets' 2>/dev/null; then
+  uv pip install --python backend/.venv/bin/python -r backend/pyproject.toml --extra dev
+fi
 if [[ "${HAVEN_REUSE_BUILD:-0}" != 1 || ! -f frontend/pascal/.next/BUILD_ID ]]; then
   (cd frontend/pascal && npm ci --legacy-peer-deps && npm run build -- --webpack)
 fi
@@ -19,6 +21,7 @@ fi
 export SMART_HOME_PASSWORD
 (cd backend && exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8160 --workers 1) &
 server=$!
+# shellcheck disable=SC2329 # Called by the EXIT trap.
 cleanup() {
   kill "$server" 2>/dev/null || true
   if [[ -n "${web:-}" ]]; then kill "$web" 2>/dev/null || true; fi

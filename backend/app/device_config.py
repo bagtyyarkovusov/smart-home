@@ -51,4 +51,8 @@ DEVICES = {
     for devices in ROOMS.values()
     for device, capabilities in devices.items()
 }
-BOUND_TEMPLATES = {"lamp-7": "floor-lamp", "ac-1": "wall-ac"}
+BOUND_TEMPLATES = {
+    "lamp-7": "floor-lamp",
+    "ac-1": "wall-ac",
+    "shade-living": "wall-curtain",
+}

@@ -9,8 +9,15 @@ bilingual six-room showcase. Switch between 2D and 3D, select a room or device,
 and use the lighting slider or system time to demonstrate daylight. The editor
 is available from **Edit floor plan**.
 
-The linked floor lamp and layout saves use FastAPI. Additional devices and
-custom scenes use browser-local simulation and storage. Each curtain or blind
+The Week 15 dashboard uses FastAPI and SQLite for all device capabilities, room
+presets, climate history, activity and layouts. Start it with `./start.sh` from
+the repository root. The manual instructions below are the unauthenticated
+Week 13 development fixture. See the [current walkthrough](../../docs/week15/06-manual.md).
+
+The original curtain mesh and illustrated tile are generated from boxes and
+pleated fabric strips by `node scripts/make-curtain.mjs`. A placed curtain
+controls shade-living and replaces its sample mount in the dashboard.
+ Each curtain or blind
 in the furnished sample is assigned to a window. The original sample
 furniture assets retain their existing provenance. The `demo-*.glb` assets
 are generated locally with `node scripts/make-dashboard-models.mjs`.

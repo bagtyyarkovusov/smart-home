@@ -3,6 +3,7 @@ import { validateLayout } from '../../integration/layout-document.mjs'
 
 export const layoutId = 'week-13'
 export const deviceId = 'lamp-7'
+export const curtainId = 'shade-living'
 export const acDeviceId = 'ac-1'
 const levelId = 'level_demo'
 
@@ -47,7 +48,7 @@ export function importWeek13Layout(document) {
   }
 }
 
-const deviceTemplates = { [deviceId]: 'floor-lamp', [acDeviceId]: 'wall-ac' }
+const deviceTemplates = { [deviceId]: 'floor-lamp', [acDeviceId]: 'wall-ac', [curtainId]: 'wall-curtain' }
 
 export function deviceForTemplate(templateId) {
   return Object.keys(deviceTemplates).find((id) => deviceTemplates[id] === templateId)
@@ -126,9 +127,8 @@ export function layoutDocument(scene, bindings) {
     const item = findBoundItem(scene.nodes, bindings, device)
     return item ? [[item.id, device]] : []
   })
-  const acBinding = liveBindings.find(([, device]) => device === acDeviceId)
-  if (acBinding) {
-    const [id] = acBinding
+  for (const [id,device] of liveBindings) {
+    if (device === deviceId) continue
     const item = scene.nodes[id]
     const wall = scene.nodes[item.parentId]
     if (wall?.type === 'wall') {

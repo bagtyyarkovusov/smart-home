@@ -144,7 +144,7 @@ export function PlanDevice({ control, language }) {
     {control.type === 'TV' ? <g>
       <rect transform="rotate(90)" x="-.67" y="-.063" width="1.34" height=".126" rx=".025" fill={hue} stroke="#283b40" strokeWidth=".026" />
       <path transform="rotate(90)" d="M-.49 -.025H.49" stroke="#baebee" strokeWidth=".02" />
-    </g> : control.type === 'Climate' ? <g transform="rotate(90)">
+    </g> : control.type === 'Climate' ? <g transform={`rotate(${-control.rotation*180/Math.PI})`}>
       <rect x="-.47" y="-.115" width=".94" height=".23" rx=".045" fill="#f6f7f0" stroke={hue} strokeWidth=".03" />
       <path d="M-.37 .055H.37" stroke={hue} strokeWidth=".025" />
     </g> : control.type === 'Curtains' ? <g transform={`rotate(${control.mount.angle * 180 / Math.PI})`}>

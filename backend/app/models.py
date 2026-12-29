@@ -22,11 +22,12 @@ pascal_transform = TypeAdapter(tuple[GeometryNumber, GeometryNumber, GeometryNum
 pascal_number = TypeAdapter(GeometryNumber)
 
 
-def check_ac_wall_fit(
+def check_wall_fit(
     item: dict[str, JsonValue], wall: dict[str, JsonValue], length: float
 ) -> None:
-    # The bundled wall AC's footprint and Pascal's default wall height are in metres.
-    width, height = 0.9, 0.32
+    # Wall assets and Pascal geometry are expressed in metres.
+    asset = item["asset"]
+    width, height = (1.6, 1.8) if asset["id"] == "wall-curtain" else (0.9, 0.32)
     scale = pascal_transform.validate_python(item.get("scale", [1, 1, 1]))
     wall_height = pascal_number.validate_python(wall.get("height", 2.5))
     curve = pascal_number.validate_python(wall.get("curveOffset", 0))
@@ -53,14 +54,16 @@ def check_ac_wall_fit(
         or not margin - epsilon <= x <= length - margin + epsilon
         or not -epsilon <= y <= wall_height - height * scale[1] + epsilon
     ):
-        raise ValueError("The AC must fit within its straight host wall.")
+        raise ValueError("The mounted device must fit within its straight host wall.")
     if (
         abs(z - face_offset) > epsilon
         or abs(remainder(rotation_x, tau)) > epsilon
         or abs(remainder(rotation_y - expected_yaw, tau)) > epsilon
         or abs(remainder(rotation_z, tau)) > epsilon
     ):
-        raise ValueError("The AC must sit flush and face outward from its wall.")
+        raise ValueError(
+            "The mounted device must sit flush and face outward from its wall."
+        )
 
 
 class StrictModel(BaseModel):
@@ -131,7 +134,7 @@ class PascalLayoutDocument(StrictModel):
     version: Literal[1]
     id: Literal["week-13"]
     scene: PascalScene
-    bindings: dict[str, Literal["lamp-7", "ac-1"]]
+    bindings: dict[str, Literal["lamp-7", "ac-1", "shade-living"]]
 
     @model_validator(mode="after")
     def check_scene(self) -> Self:
@@ -199,7 +202,7 @@ class PascalLayoutDocument(StrictModel):
                 or asset.get("attachTo") != "wall-side"
                 or node.get("side") not in ("front", "back")
             ):
-                raise ValueError("The AC must mount on a wall face.")
+                raise ValueError("The mounted device must mount on a wall face.")
             mounted_nodes[key] = wall_id
 
         attached_mounted_nodes = set()
@@ -216,11 +219,11 @@ class PascalLayoutDocument(StrictModel):
                     if not isinstance(child, str) or child not in mounted_nodes:
                         continue
                     if mounted_nodes[child] != key or child in attached_mounted_nodes:
-                        raise ValueError("Invalid AC wall attachment.")
-                    check_ac_wall_fit(nodes[child], wall, dist(start, end))
+                        raise ValueError("Invalid wall attachment.")
+                    check_wall_fit(nodes[child], wall, dist(start, end))
                     attached_mounted_nodes.add(child)
         if attached_mounted_nodes != mounted_nodes.keys():
-            raise ValueError("The AC must belong to its saved wall.")
+            raise ValueError("The mounted device must belong to its saved wall.")
         attached_floor_nodes = set()
         for level in parents:
             children = nodes[level].get("children")
@@ -230,7 +233,7 @@ class PascalLayoutDocument(StrictModel):
                 if not isinstance(key, str):
                     continue
                 if key in mounted_nodes:
-                    raise ValueError("A wall-mounted AC cannot be a level child.")
+                    raise ValueError("A wall-mounted device cannot be a level child.")
                 if key not in floor_nodes:
                     continue
                 if nodes[key].get("parentId") != level or key in attached_floor_nodes:

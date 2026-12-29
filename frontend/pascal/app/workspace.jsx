@@ -10,7 +10,7 @@ import { configureViewer, setSlotDefaultOverrides, useViewer } from '@pascal-app
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { confirmedStatus, DeviceControls, DevicePlan, DeviceScene, selectPlacedItem } from './device-views'
 import { filterFurniture, floorLamp, furnitureById, furnitureCategories } from './furniture-catalog.mjs'
-import { acDeviceId, deviceForTemplate, deviceId, findBoundItem, findWallMount, layoutDocument, layoutId, mountedPlanPosition, proceduralFloorLamp, startingScene } from './scene.mjs'
+import { acDeviceId, curtainId, deviceForTemplate, deviceId, findBoundItem, findWallMount, layoutDocument, layoutId, mountedPlanPosition, proceduralFloorLamp, startingScene } from './scene.mjs'
 import { Inventory } from './editor-inventory-panel'
 import { readLayout } from './editor-inventory.mjs'
 import { apiFetch } from './client.mjs'
@@ -151,7 +151,7 @@ function LayoutTools() {
       </div>
       <p className="catalog-placement-status" role="status">
         {placementStatus || (armedAsset?.attachTo
-          ? phrase('点击墙面安装空调，按 Esc 取消。', 'Click the wall face to mount the AC. Esc to cancel.')
+          ? phrase('点击墙面安装设备，按 Esc 取消。', 'Click the wall face to mount the device. Esc to cancel.')
           : armedAsset
             ? phrase(`点击户型图放置「${furnitureName(armedAsset)}」，按 Esc 取消。`, `Click the plan to place ${furnitureName(armedAsset)}. Press Esc to cancel.`)
             : t('选择家具后点击户型图，也可以将家具拖到图中。'))}
@@ -183,6 +183,7 @@ function DemoEditor() {
   const devices = useDevices()
   const lamp = devices.device(deviceId)
   const ac = devices.device(acDeviceId)
+  const curtain = devices.device(curtainId)
   // Keep deleted bindings in memory so Pascal's undo can restore the same ID.
   const [bindings, setBindings] = useState({})
   const bindingRef = useRef({})
@@ -203,8 +204,10 @@ function DemoEditor() {
   const { selectedNode } = useSelection()
   const boundItem = useScene((scene) => findBoundItem(scene.nodes, bindings, deviceId))
   const boundAc = useScene((scene) => findBoundItem(scene.nodes, bindings, acDeviceId))
+  const boundCurtain = useScene(scene=>findBoundItem(scene.nodes,bindings,curtainId))
+  const curtainWall = useScene(scene=>boundCurtain && scene.nodes[boundCurtain.parentId])
   const acWall = useScene((scene) => boundAc && scene.nodes[boundAc.parentId])
-  const placedDevices = [[boundItem, deviceId, lamp], [boundAc, acDeviceId, ac]].filter(([item]) => item)
+  const placedDevices = [[boundItem, deviceId, lamp], [boundAc, acDeviceId, ac], [boundCurtain, curtainId, curtain]].filter(([item]) => item)
   const placedTemplates = placedDevices.map(([item]) => item.asset.id)
   const selectedDevice = placedDevices.find(([item]) => item.id === selectedNode?.id)
   const boundItemId = boundItem?.id
@@ -396,7 +399,7 @@ function DemoEditor() {
     if (!levelId || !canPlace(asset) || !Number.isFinite(x) || !Number.isFinite(z)) return
     const mount = asset.attachTo === 'wall-side' ? findWallMount(scene.nodes, levelId, asset, x, z) : null
     if (asset.attachTo && !mount) {
-      setPlacementStatus(phrase('请靠近一面足够宽的直墙。', 'Choose a point near a straight wall wide enough for the AC.'))
+      setPlacementStatus(phrase('请靠近一面足够宽的直墙。', 'Choose a point near a straight wall wide enough for this device.'))
       return
     }
     cancelPlacement()
@@ -581,6 +584,8 @@ function DemoEditor() {
             device={selectedDevice[2]} climate={selectedDevice[1] === acDeviceId} />}
           floorplanSceneSlot={<>
             {boundItem && <DevicePlan item={boundItem} point={[boundItem.position[0], boundItem.position[2]]} states={lamp.states} />}
+            {boundCurtain && curtainWall?.type === 'wall' && <DevicePlan item={boundCurtain}
+              point={mountedPlanPosition(boundCurtain,curtainWall)} states={curtain.states} />}
             {boundAc && acWall?.type === 'wall' && <DevicePlan item={boundAc} point={mountedPlanPosition(boundAc, acWall)}
               states={ac.states} climate />}
           </>}

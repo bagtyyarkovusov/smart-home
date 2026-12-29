@@ -1,9 +1,9 @@
 import { validateBuildJson } from '@pascal-app/core'
-import { rooms, demoAssets } from './dashboard/model.mjs'
+import { rooms, demoAssets, devices } from './dashboard/model.mjs'
 import { furnitureTemplates } from './furniture-catalog.mjs'
 import { furnitureName, furnitureCategory } from './furniture-labels.mjs'
 import {
-  acDeviceId, boundedAcPosition, deviceForTemplate, importWeek13Layout,
+  deviceId, boundedAcPosition, deviceForTemplate, importWeek13Layout,
   layoutId, mountedPlanPosition, proceduralFloorLamp,
 } from './scene.mjs'
 
@@ -16,14 +16,15 @@ export function inventoryRows(nodes, language, { search = '', category, room } =
     const wall = nodes[item.parentId]
     const mounted = asset.attachTo === 'wall-side' && wall?.type === 'wall'
     const [x, z] = mounted ? mountedPlanPosition(item, wall) : [position[0], position[2]]
-    const roomId = metadata?.roomId || (furnished && rooms.find((r) =>
+    const configuredRoom = devices.find(d => d.id === deviceForTemplate(asset.id))?.room
+    const roomId = configuredRoom || metadata?.roomId || (furnished && rooms.find((r) =>
       x >= r.x && z >= r.z && x <= r.x + r.w && z <= r.z + r.d)?.id) || ''
     if (room && room !== roomId) return []
     const label = furnitureName(asset, language)
     const name = item.name && item.name !== asset.name ? item.name : label
     const terms = [name, label, asset.name, asset.category, furnitureCategory(asset.category), deviceForTemplate(asset.id)]
     if (!terms.some((term) => term?.toLowerCase().includes(query))) return []
-    return [{ item, name, room: roomId, x, z }]
+    return [{ item, name, room: roomId, configuredRoom, x, z }]
   })
 }
 
@@ -67,7 +68,7 @@ export function readLayout(text) {
     const item = nodes[key]
     requireValid(item?.type === 'item' && device === deviceForTemplate(item.asset.id))
     const parent = nodes[item.parentId]
-    if (device === acDeviceId) {
+    if (device !== deviceId) {
       const expected = boundedAcPosition(item, parent, item.position)
       requireValid(expected && expected.every((value, index) => Math.abs(value - item.position[index]) < 1e-6))
       requireValid(['front', 'back'].includes(item.side) && item.rotation[0] === 0 &&

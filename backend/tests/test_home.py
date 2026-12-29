@@ -252,3 +252,27 @@ def test_rejection_is_terminal_without_changing_state_and_replay_is_safe(tmp_pat
         assert client.get("/api/devices/lamp-7/state").json() == original
         events = client.get("/api/devices/lamp-7/history").json()
         assert [entry["status"] for entry in events] == ["rejected"]
+
+
+def test_interrupted_scene_waits_for_control_deadline_without_duplicate_dispatch(
+    tmp_path,
+):
+    import time
+
+    db = tmp_path / "restart.db"
+    with TestClient(
+        create_app(db, simulator_mode="timeout", command_timeout_seconds=0.65)
+    ) as client:
+        r = client.post("/api/scenes/Home/run", json={"deviceIds": ["lamp-7"]}).json()
+        rid = r["actions"][0]["requestId"]
+        url = "/api/devices/lamp-7/commands/" + rid
+        for _ in range(30):
+            if client.get(url).status_code == 200:
+                break
+            time.sleep(0.005)
+        assert client.get(url).json()["status"] == "pending"
+    with TestClient(create_app(db)) as client:
+        run = settle(client)
+        assert run["actions"][0]["status"] == "timed_out"
+        assert client.get(url).json()["status"] == "timed_out"
+        assert len(client.get("/api/devices/lamp-7/history").json()) == 1
