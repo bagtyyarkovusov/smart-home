@@ -23,3 +23,8 @@ services:
         condition: service_healthy
 volumes:
   haven: {}
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${HAVEN_SUBNET:-10.214.15.0/28}
