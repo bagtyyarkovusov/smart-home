@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException, Request
 from pydantic import Field
 
 from app.activity import event
-from app.auth import account, account_enabled
+from app.auth import account, membership_revision
 from app.scenes import Policy
 
 
@@ -43,27 +43,34 @@ class ComfortBook:
 
     def _proposal(self, state):
         eligible = {
-            name: preference
+            name: (preference, membership)
             for name, preference in state["preferences"].items()
-            if account_enabled(self.store, name)
+            if (membership := membership_revision(self.store, name)) is not None
         }
         if len(eligible) < 2:
             return None
-        # A preference version changes on every meaningful edit. Filtering for
-        # eligible voters also changes the revision as membership changes.
-        revision = hashlib.sha256(
-            ",".join(sorted(pref["version"] for pref in eligible.values())).encode()
-        ).hexdigest()
+        # Each preference and account membership have independent versions.
+        # An account transition invalidates consent even across a restart.
+        versions = (
+            pref["version"] + "/" + member for pref, member in eligible.values()
+        )
+        revision = hashlib.sha256(",".join(sorted(versions)).encode()).hexdigest()
         target = {
-            key: int(median(pref[key] for pref in eligible.values()) + 0.5)
+            key: int(median(pref[key] for pref, _ in eligible.values()) + 0.5)
             for key in ("temperature", "humidity")
         }
         voters = set(state["consent"].get(revision, [])) & eligible.keys()
         return revision, target, eligible.keys(), voters
 
     def applied(self, room):
-        agreement = self._room(room)["applied"]
-        return agreement["target"] if agreement else None
+        state = self._room(room)
+        return self._applied(state, self._proposal(state)) if state["applied"] else None
+
+    def _applied(self, state, proposal):
+        agreement = state["applied"]
+        if agreement and proposal and agreement["revision"] == proposal[0]:
+            return agreement["target"]
+        return None
 
     def view(self, room, owner):
         state = self._room(room)
@@ -83,7 +90,7 @@ class ComfortBook:
         return {
             "preference": values(own) if own else None,
             "proposal": public,
-            "applied": self.applied(room),
+            "applied": self._applied(state, proposal),
         }
 
     def _save(self, room, state, entry=None):
@@ -101,8 +108,7 @@ class ComfortBook:
         else:
             state["preferences"].pop(owner, None)
         state["consent"] = {}
-        if state["applied"] and owner in state["applied"]["voters"]:
-            state["applied"] = None
+        state["applied"] = None
         self._save(room, state)
         return self.view(room, owner)
 
@@ -121,7 +127,7 @@ class ComfortBook:
         state["consent"] = {revision: sorted(voters)}
         entry = None
         if voters == eligible:
-            applied = {"revision": revision, "target": target, "voters": sorted(voters)}
+            applied = {"revision": revision, "target": target}
             if state["applied"] != applied:
                 entry = event(
                     "climate",

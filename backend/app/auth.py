@@ -47,17 +47,23 @@ def digest(password, salt):
     )
 
 
-def account_enabled(store, username):
+def membership_revision(store, username):
     demo = os.getenv("SMART_HOME_DEMO") == "1"
     if username == "admin" or (demo and username in DEMO):
-        return True
+        return "built-in"
     with closing(sqlite3.connect(store.database_path)) as db:
-        return bool(
-            db.execute(
-                "SELECT 1 FROM residents WHERE demo=? AND username=? AND enabled=1",
-                (demo, username),
-            ).fetchone()
-        )
+        row = db.execute(
+            """SELECT coalesce(resident_memberships.revision, 'initial')
+               FROM residents LEFT JOIN resident_memberships USING (demo, username)
+               WHERE residents.demo=? AND residents.username=?
+                 AND residents.enabled=1""",
+            (demo, username),
+        ).fetchone()
+    return row[0] if row else None
+
+
+def account_enabled(store, username):
+    return membership_revision(store, username) is not None
 
 
 def install_sessions(app: FastAPI, store, *, fixture=False):
@@ -79,9 +85,14 @@ def install_sessions(app: FastAPI, store, *, fixture=False):
         return sqlite3.connect(store.database_path)
 
     with closing(connect()) as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS residents(
-           demo INTEGER, username TEXT, salt BLOB, verifier BLOB, enabled INTEGER,
-           PRIMARY KEY(demo, username))""")
+        db.executescript("""
+           CREATE TABLE IF NOT EXISTS residents(
+               demo INTEGER, username TEXT, salt BLOB, verifier BLOB, enabled INTEGER,
+               PRIMARY KEY(demo, username));
+           CREATE TABLE IF NOT EXISTS resident_memberships(
+               demo INTEGER NOT NULL, username TEXT NOT NULL, revision TEXT NOT NULL,
+               PRIMARY KEY(demo, username));
+        """)
 
     def principal(client: HTTPConnection):
         if anonymous:
@@ -211,6 +222,15 @@ def install_sessions(app: FastAPI, store, *, fixture=False):
         elif body.enabled is None:
             raise HTTPException(422, "No changes")
         with closing(connect()) as db, db:
+            if body.enabled is not None:
+                db.execute(
+                    """INSERT INTO resident_memberships
+                       SELECT demo, username, ? FROM residents
+                       WHERE demo=? AND username=? AND enabled IS NOT ?
+                       ON CONFLICT(demo, username) DO UPDATE
+                       SET revision=excluded.revision""",
+                    (secrets.token_hex(16), demo, name, body.enabled),
+                )
             changed = db.execute(
                 """UPDATE residents SET enabled=COALESCE(?,enabled),
                 salt=COALESCE(?,salt), verifier=COALESCE(?,verifier)

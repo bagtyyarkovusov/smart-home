@@ -75,3 +75,36 @@ def test_comfort_proposal_requires_current_consent_from_two_distinct_accounts(
             raise AssertionError("Climate policy did not adopt the agreed targets")
         assert owner.post(url + "/consent", json=fresh | {"accept": False}).is_success
         assert room(owner)["applied"] is None
+
+
+def test_disabling_member_retires_existing_agreement_and_old_votes(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("SMART_HOME_DEMO", "1")
+    db = tmp_path / "membership.db"
+    url = "/api/comfort/study"
+
+    with TestClient(create_app(db)) as owner:
+        assert owner.post("/api/session", json={"password": "HavenAdmin@26"}).is_success
+        lin = {"username": "lin", "password": "resident-comfort-password"}
+        assert owner.post("/api/users", json=lin).is_success
+        assert owner.put(url, json={"temperature": 22, "humidity": 45}).is_success
+        member = TestClient(owner.app)
+        assert member.post("/api/session", json=lin).is_success
+        assert member.put(url, json={"temperature": 26, "humidity": 55}).is_success
+        proposal = owner.get("/api/comfort").json()["study"]["proposal"]
+        vote = {"revision": proposal["revision"], "accept": True}
+        assert owner.post(url + "/consent", json=vote).is_success
+        assert member.post(url + "/consent", json=vote).is_success
+        assert owner.get("/api/comfort").json()["study"]["applied"]
+        assert owner.put("/api/users/lin", json={"enabled": False}).is_success
+        study = owner.get("/api/comfort").json()["study"]
+        assert study["applied"] is None and study["proposal"] is None
+
+    with TestClient(create_app(db)) as owner:
+        assert owner.post("/api/session", json={"password": "HavenAdmin@26"}).is_success
+        assert owner.put("/api/users/lin", json={"enabled": True}).is_success
+        study = owner.get("/api/comfort").json()["study"]
+        assert study["applied"] is None
+        assert study["proposal"]["accepted"] == 0
+        assert owner.post(url + "/consent", json=vote).status_code == 409
