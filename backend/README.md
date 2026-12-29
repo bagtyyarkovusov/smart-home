@@ -1,6 +1,6 @@
 # Smart Home backend
 
-FastAPI service for the one-room, one-lamp Week 13 demo. SQLite stores the
+FastAPI service for the Pascal room demo with a simulated lamp and wall AC. SQLite stores the
 layout, confirmed device state and its history, command outcomes, and stream revision.
 
 ## Setup
@@ -205,8 +205,8 @@ command lookup on reconnect.
 
 ## Manual command Strategy
 
-The command POST route passes the validated On or Off intent to
-`ManualCommandStrategy.submit_power`. This Week 13 On example uses the app's
+The command POST route passes the manual intent to
+`ManualCommandStrategy.submit`. This Week 13 On example uses the app's
 configured Control service `commands` from the route's event loop.
 
 ```python
@@ -215,7 +215,7 @@ from app.strategy import ManualCommandStrategy
 
 strategy = ManualCommandStrategy(commands)
 intent = CommandIntent(request_id="power-on-1", capability="power", value=True)
-acceptance = strategy.submit_power("lamp-7", intent)
+acceptance = strategy.submit("lamp-7", intent)
 ```
 
 Strategy passes the following single-action plan to `Control.accept`.
@@ -228,6 +228,24 @@ The route receives Control's `CommandAcceptance` directly. Control dispatches
 to Device, enforces the deadline, and persists confirmed state from Device
 reports. A new command starts pending. Reusing the same request ID and fields
 returns the stored command record, including `timed_out` if the deadline expired.
+
+## Simulated wall AC
+
+`ac-1` starts Off in Cool mode with a 24 °C target. Its configuration allows
+Boolean `power`, `mode` values `cool`, `dry`, and `fan`, and integer
+`targetTemperature` values from 16 through 30 °C. Each setting has its own
+confirmed value, UTC timestamp, and revision. Target and mode can be set while
+power is Off.
+
+Use the same command and lookup routes as for the lamp, with `ac-1` as the device
+ID. `GET /api/devices/ac-1/state` returns `states` and the allowed
+`capabilities`. Subscribe to `/api/ws?devices=all` for both devices. Its
+snapshot adds a `devices` map and successful events carry the confirmed report
+for the changed capability. Malformed or out-of-range commands return HTTP 422
+with `invalid_command`. Unknown AC capabilities return HTTP 422 with
+`unsupported_capability`. Replays return the existing command outcome. The
+Week 13 lamp state and WebSocket routes retain their original formats.
+
 
 ## Test
 

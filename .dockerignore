@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/.next
+**/.venv
+**/.env*
+**/__pycache__
+**/data
+**/*.sqlite*
+**/.pytest_cache
+**/.ruff_cache
+frontend/.home3d

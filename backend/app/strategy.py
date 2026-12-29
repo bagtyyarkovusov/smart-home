@@ -11,7 +11,7 @@ class ManualCommandStrategy:
     def __init__(self, control: Control) -> None:
         self._control = control
 
-    def submit_power(self, device_id: str, intent: CommandIntent) -> CommandAcceptance:
+    def submit(self, device_id: str, intent: CommandIntent) -> CommandAcceptance:
         plan = CommandPlan(
             device_id=device_id,
             request_id=intent.request_id,
@@ -19,3 +19,5 @@ class ManualCommandStrategy:
             value=intent.value,
         )
         return self._control.accept(plan)
+
+    submit_power = submit

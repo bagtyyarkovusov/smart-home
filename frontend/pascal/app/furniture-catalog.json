@@ -10,6 +10,28 @@
     "tags": ["linen", "floor lamp"]
   },
   {
+    "id": "wall-curtain",
+    "name": "Smart curtain",
+    "category": "Curtains",
+    "dimensions": [1.6, 1.8, 0.12],
+    "src": "/models/wall-curtain.glb",
+    "thumbnail": "/thumbnails/wall-curtain.webp",
+    "attachTo": "wall-side",
+    "offset": [0, 0, 0.06],
+    "tags": ["curtain", "opening"]
+  },
+  {
+    "id": "wall-ac",
+    "name": "Wall AC",
+    "category": "Climate",
+    "dimensions": [0.9, 0.32, 0.227],
+    "src": "/models/wall-ac.glb",
+    "thumbnail": "/thumbnails/wall-ac.webp",
+    "attachTo": "wall-side",
+    "offset": [0, 0, 0.1135],
+    "tags": ["air conditioner", "wall mounted"]
+  },
+  {
     "id": "lounge-chair",
     "name": "Lounge chair",
     "category": "Seating",

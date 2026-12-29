@@ -4,19 +4,31 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from anyio import CancelScope, create_task_group
-from fastapi import FastAPI
+from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.convertors import PathConvertor, register_url_convertor
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from app.control import CommandService, UnknownDeviceError
-from app.device import SimulatedLamp
+from app.activity import event
+from app.auth import ORIGIN, install_sessions
+from app.climate import ClimateStrategy
+from app.control import (
+    CommandService,
+    InvalidCommandPlanError,
+    UnknownDeviceError,
+    UnsupportedCapabilityError,
+)
+from app.device import SimulatedDevice
+from app.device_config import DEVICE_ROOM, DEVICES
 from app.domain import CommandIntent
-from app.models import LayoutDocument, PascalLayoutDocument, PowerCommandRequest
-from app.persistence import SqliteStore
+from app.home import add_home_routes
+from app.insights import LocalLogs, LogProvider
+from app.models import LayoutDocument, ManualCommandRequest, PascalLayoutDocument
+from app.persistence import LayoutConflict, SqliteStore, layout_tag
 from app.realtime import EventHub
+from app.scenes import SceneStrategy
 from app.strategy import ManualCommandStrategy
 
 LAYOUT_ID = "week-13"
@@ -36,6 +48,7 @@ def create_app(
     layout_store: SqliteStore | None = None,
     simulator_mode: str | None = None,
     command_timeout_seconds: float | None = None,
+    log_provider: LogProvider | None = None,
 ) -> FastAPI:
     resolved_database_path = Path(
         database_path
@@ -52,7 +65,7 @@ def create_app(
         resolved_timeout = float(
             os.environ.get("SMART_HOME_COMMAND_TIMEOUT_SECONDS", "1.0")
         )
-    device = SimulatedLamp(
+    device = SimulatedDevice(
         mode=simulator_mode or os.environ.get("SMART_HOME_SIMULATOR_MODE", "success"),
         delay_seconds=float(os.environ.get("SMART_HOME_SIMULATOR_DELAY_SECONDS", "0")),
     )
@@ -63,34 +76,53 @@ def create_app(
         timeout_seconds=resolved_timeout,
     )
     strategy = ManualCommandStrategy(commands)
+    climate = ClimateStrategy(store, strategy)
+    scenes = SceneStrategy(store, strategy, climate)
 
     @asynccontextmanager
     async def lifespan(_application: FastAPI):
         try:
             await commands.recover_pending()
+            scenes.recover()
+            climate.start()
             yield
         finally:
+            await climate.stop()
+            await scenes.stop()
             await commands.shutdown()
 
     application = FastAPI(title="Smart Home API", lifespan=lifespan)
 
+    valid_session = install_sessions(application)
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://127.0.0.1:3160"],
-        allow_methods=["GET", "PUT", "POST"],
-        allow_headers=["Content-Type"],
+        allow_origins=[ORIGIN],
+        allow_credentials=True,
+        expose_headers=["ETag"],
+        allow_methods=["GET", "PUT", "POST", "DELETE"],
+        allow_headers=["Content-Type", "If-Match", "If-None-Match"],
     )
 
     @application.exception_handler(RequestValidationError)
     async def validation_error_handler(request, _error):
+        if request.url.path.startswith(("/api/climate/", "/api/scenes/", "/api/ai/")):
+            return JSONResponse(
+                status_code=422,
+                content={"detail": "Invalid policy or unsupported setting"},
+            )
         is_command = "/devices/" in request.url.path
+        device_id = request.path_params.get("device_id")
         return JSONResponse(
             status_code=422,
             content={
                 "error": {
                     "code": "invalid_command" if is_command else "invalid_layout",
                     "message": (
-                        "Expected a valid power command."
+                        (
+                            "Expected a valid power command."
+                            if device_id == "lamp-7" or device_id not in DEVICES
+                            else "Expected a valid device command."
+                        )
                         if is_command
                         else "Expected a valid Week 13 layout."
                     ),
@@ -137,18 +169,50 @@ def create_app(
         return save_layout(LAYOUT_ID, document.model_dump(mode="json")) or document
 
     @application.get(f"/api/layouts/{PASCAL_LAYOUT_KEY}", response_model=None)
-    def get_pascal_layout() -> dict[str, object] | JSONResponse:
-        return load_layout(PASCAL_LAYOUT_KEY)
+    def get_pascal_layout(response: Response) -> dict[str, object] | JSONResponse:
+        doc = load_layout(PASCAL_LAYOUT_KEY)
+        if isinstance(doc, dict):
+            response.headers["ETag"] = layout_tag(doc)
+        return doc
 
     @application.put(f"/api/layouts/{PASCAL_LAYOUT_KEY}", response_model=None)
     def put_pascal_layout(
         layout: PascalLayoutDocument,
+        request: Request,
+        response: Response,
     ) -> dict[str, object] | JSONResponse:
         document = layout.model_dump(mode="json", exclude_unset=True)
-        return save_layout(PASCAL_LAYOUT_KEY, document) or document
+        expected = request.headers.get("if-match")
+        create = request.headers.get("if-none-match") == "*"
+        response.headers["ETag"] = layout_tag(document)
+        if expected is None and not create:
+            # Legacy fixture import clients explicitly replace the document.
+            return save_layout(PASCAL_LAYOUT_KEY, document) or document
+        try:
+            store.save(PASCAL_LAYOUT_KEY, document, expected=expected, create=create)
+        except LayoutConflict:
+            return JSONResponse(
+                {"detail": "Layout changed. Reload before editing."}, 412
+            )
+        except sqlite3.Error:
+            return JSONResponse({"detail": "Layout save failed."}, 500)
+        return document
+
+    def device_snapshot(device_id: str) -> dict[str, object]:
+        return {
+            "capabilities": {
+                key: capability.as_dict()
+                for key, capability in DEVICES[device_id].items()
+            },
+            "states": [state.as_dict() for state in store.get_device_states(device_id)],
+        }
 
     @application.get("/api/devices/{device_id}/state", response_model=None)
-    def get_lamp_state(device_id: str) -> dict[str, object] | JSONResponse:
+    def get_device_state(
+        device_id: str, all_capabilities: bool = Query(False, alias="all")
+    ) -> dict[str, object] | JSONResponse:
+        if (device_id != "lamp-7" or all_capabilities) and device_id in DEVICES:
+            return device_snapshot(device_id)
         state = store.get_device_state(device_id)
         if state is None:
             return JSONResponse(
@@ -165,7 +229,7 @@ def create_app(
     @application.post("/api/devices/{device_id}/commands", response_model=None)
     async def post_command(
         device_id: str,
-        command_request: PowerCommandRequest,
+        command_request: ManualCommandRequest,
     ) -> dict[str, object] | JSONResponse:
         intent = CommandIntent(
             request_id=command_request.requestId,
@@ -173,7 +237,11 @@ def create_app(
             value=command_request.value,
         )
         try:
-            acceptance = strategy.submit_power(device_id, intent)
+            if device_id not in DEVICES and (
+                intent.capability != "power" or type(intent.value) is not bool
+            ):
+                raise InvalidCommandPlanError("Expected a valid power command.")
+            acceptance = strategy.submit(device_id, intent)
         except UnknownDeviceError:
             return JSONResponse(
                 status_code=404,
@@ -181,6 +249,38 @@ def create_app(
                     "error": {
                         "code": "device_not_found",
                         "message": "The requested device does not exist.",
+                    }
+                },
+            )
+        except InvalidCommandPlanError as error:
+            if device_id in DEVICES:
+                store.record(
+                    event(
+                        "command",
+                        "rejected",
+                        DEVICE_ROOM[device_id],
+                        "设备参数无效",
+                        "Unsupported setting",
+                        deviceId=device_id,
+                        requestId=intent.request_id,
+                        capability=intent.capability[:64],
+                    )
+                )
+            unsupported = device_id != "lamp-7" and isinstance(
+                error, UnsupportedCapabilityError
+            )
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "error": {
+                        "code": "unsupported_capability"
+                        if unsupported
+                        else "invalid_command",
+                        "message": (
+                            "Expected a valid power command."
+                            if device_id == "lamp-7" and intent.capability == "power"
+                            else str(error)
+                        ),
                     }
                 },
             )
@@ -194,6 +294,9 @@ def create_app(
                     }
                 },
             )
+        if acceptance.created:
+            scenes.take_over(device_id)
+            climate.hold(device_id)
         command = acceptance.command.as_dict()
         return JSONResponse(
             status_code=202 if acceptance.created else 200,
@@ -217,12 +320,28 @@ def create_app(
 
     @application.websocket("/api/ws")
     async def websocket_endpoint(websocket: WebSocket) -> None:
+        if (
+            not valid_session(websocket)
+            or websocket.headers.get("origin", ORIGIN) != ORIGIN
+        ):
+            await websocket.close(code=1008)
+            return
         await websocket.accept()
         queue = await events.subscribe()
+        all_devices = websocket.query_params.get("devices") == "all"
 
         async def send_events(cancel_scope: CancelScope) -> None:
             while True:
                 event = await queue.get()
+                if not valid_session(websocket):
+                    await websocket.close(code=1008)
+                    cancel_scope.cancel()
+                    return
+                if not all_devices and (
+                    event.get("command", {}).get("deviceId") != "lamp-7"
+                    or event.get("command", {}).get("capability") != "power"
+                ):
+                    continue
                 try:
                     await websocket.send_json(event)
                 except WebSocketDisconnect as error:
@@ -242,13 +361,16 @@ def create_app(
                 await websocket.close(code=1011)
                 return
 
-            await websocket.send_json(
-                {
-                    "type": "snapshot",
-                    "revision": store.get_stream_revision(),
-                    "state": state.as_dict(),
+            snapshot = {
+                "type": "snapshot",
+                "revision": store.get_stream_revision(),
+                "state": state.as_dict(),
+            }
+            if all_devices:
+                snapshot["devices"] = {
+                    device_id: device_snapshot(device_id) for device_id in DEVICES
                 }
-            )
+            await websocket.send_json(snapshot)
             async with create_task_group() as tasks:
                 tasks.start_soon(send_events, tasks.cancel_scope)
                 while (await websocket.receive())["type"] != "websocket.disconnect":
@@ -260,6 +382,14 @@ def create_app(
             with CancelScope(shield=True):
                 await events.unsubscribe(queue)
 
+    add_home_routes(
+        application,
+        store,
+        device_snapshot,
+        scenes,
+        climate,
+        log_provider or LocalLogs(),
+    )
     return application
 
 

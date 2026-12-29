@@ -1,0 +1,42 @@
+name: Haven acceptance
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  week15:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      SMART_HOME_DB_PATH: /tmp/acceptance.sqlite3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          uv venv --python 3.12 backend/.venv
+          uv pip install --python backend/.venv/bin/python -r backend/pyproject.toml --extra dev
+          cd backend
+          .venv/bin/ruff check .
+          .venv/bin/python -m pytest -q
+      - run: |
+          node --test frontend/tests/layout-http.test.mjs
+          cd frontend/pascal
+          npm ci --legacy-peer-deps
+          npm test
+          npm run build -- --webpack
+      - run: |
+          npm install --prefix /tmp/haven-browser playwright@1.58.2
+          export NODE_PATH=/tmp/haven-browser/node_modules
+          export SMART_HOME_PASSWORD="$(openssl rand -hex 20)"
+          HAVEN_REUSE_BUILD=1 ./start.sh &
+          stack=$!
+          trap 'kill "$stack" || true' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8160/health
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3160/dashboard >/dev/null
+          node frontend/tests/haven.cjs
