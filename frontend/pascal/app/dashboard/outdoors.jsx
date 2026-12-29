@@ -34,6 +34,7 @@ export function Outdoors({outdoor, language, renderPreview, hour}) {
   const {state, act, now} = outdoor
   const [view, setView] = useState('outdoor')
   const [night, setNight] = useState(false)
+  const [sceneHour, setSceneHour] = useState(null)
   const [minutes, setMinutes] = useState(15)
   const say = (zh, en) => language === 'en' ? en : zh
   const scenes = {
@@ -42,7 +43,8 @@ export function Outdoors({outdoor, language, renderPreview, hour}) {
     garden:say('花园浇灌','Water garden'),
   }
   const irrigating = state.irrigationUntil !== null
-  const reading = Math.round(18 + 7 * Math.max(0,Math.cos((hour - 15) * Math.PI / 12)) - (state.shade ? 2 : 0))
+  const previewHour = night ? 21 : sceneHour ?? hour
+  const reading = Math.round(18 + 7 * Math.max(0,Math.cos((previewHour - 15) * Math.PI / 12)) - (state.shade ? 2 : 0))
   return <div className="outdoors-page">
     <section className="outdoors-preview">
       <header><div>
@@ -55,7 +57,7 @@ export function Outdoors({outdoor, language, renderPreview, hour}) {
           <button aria-pressed={night} onClick={()=>setNight(!night)}>{say('夜景预览','Night preview')}</button>
         </div>
       </header>
-      <div className="outdoors-canvas">{renderPreview(view,night ? 21 : hour)}</div>
+      <div className="outdoors-canvas">{renderPreview(view,previewHour)}</div>
       <footer>
         <button aria-pressed={state.gate} onClick={()=>{act('gate');setView('gate')}}>
           <DoorOpen size={17} aria-hidden="true"/>{state.gate ? say('关闭人行门','Close pedestrian gate') : say('打开人行门','Open pedestrian gate')}
@@ -112,7 +114,7 @@ export function Outdoors({outdoor, language, renderPreview, hour}) {
           {Object.entries(scenes).map(([scene,label])=><button key={scene} onClick={()=>{
             act('scene',{scene});setView('outdoor')
             if (scene==='terrace') setNight(true)
-            if (scene==='swim') setNight(false)
+            if (scene==='swim') { setSceneHour(15);setNight(false) }
           }}>{label}</button>)}
         </div>
         {state.scene && <p role="status">{say('已运行 ','Ran ')}{scenes[state.scene]}</p>}
