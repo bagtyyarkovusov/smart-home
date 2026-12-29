@@ -73,7 +73,7 @@ async function check() {
     const accepted=await (await post).json()
     if(timeout){
       await page.waitForTimeout(1400)
-      await btn('Reconnect live updates').click()
+      await btn('Reconnect').click()
       await page.locator('.power-panel').getByText('Command timed out').waitFor()
     }else{
       await page.locator('.power-panel').getByText('Command confirmed').waitFor()
