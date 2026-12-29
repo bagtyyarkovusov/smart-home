@@ -171,8 +171,8 @@ def test_arrival_retries_a_failed_scene_write_and_runs_home_once(tmp_path, monke
     failed_ids = []
     persist = SqliteStore.persist
 
-    def clocked_routes(*args):
-        return add_energy_routes(*args, clock=lambda: now)
+    def clocked_routes(*args, **kwargs):
+        return add_energy_routes(*args, **kwargs, clock=lambda: now)
 
     def fail_first_home_write(store, name, document, entry=None):
         if name == "runs" and document[0]["sceneId"] == "Home" and not failed_ids:
