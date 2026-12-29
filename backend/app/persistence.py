@@ -1,9 +1,11 @@
+import hashlib
 import json
 import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
 
+from app.activity import command_event
 from app.device_config import DEVICES
 from app.domain import (
     CapabilityValue,
@@ -13,6 +15,15 @@ from app.domain import (
     CommandStatus,
     DeviceState,
 )
+
+
+class LayoutConflict(Exception):
+    """The save was based on a different document."""
+
+
+def layout_tag(document):
+    data = json.dumps(document, sort_keys=True, separators=(",", ":")).encode()
+    return '"' + hashlib.sha256(data).hexdigest() + '"'
 
 
 class SqliteStore:
@@ -85,6 +96,16 @@ class SqliteStore:
                 )
                 """
             )
+            connection.executescript("""
+                CREATE TABLE IF NOT EXISTS activity (
+                    seq INTEGER PRIMARY KEY, device_id TEXT NOT NULL,
+                    entry TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS by_device ON activity (device_id, seq);
+                CREATE TABLE IF NOT EXISTS policies (
+                    name TEXT PRIMARY KEY, document TEXT NOT NULL
+                );
+            """)
             for device_id, capabilities in DEVICES.items():
                 for key, capability in capabilities.items():
                     connection.execute(
@@ -118,9 +139,24 @@ class SqliteStore:
             ).fetchone()
         return None if row is None else json.loads(row["document"])
 
-    def save(self, layout_id: str, document: dict[str, Any]) -> None:
+    def save(
+        self,
+        layout_id: str,
+        document: dict[str, Any],
+        *,
+        expected: str | None = None,
+        create: bool = False,
+    ) -> None:
         serialized = json.dumps(document, ensure_ascii=False, separators=(",", ":"))
         with self._connect() as connection:
+            if create or expected is not None:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT document FROM layouts WHERE layout_id = ?", (layout_id,)
+                ).fetchone()
+                tag = layout_tag(json.loads(row["document"])) if row else None
+                if (create and row) or (expected is not None and expected != tag):
+                    raise LayoutConflict
             connection.execute(
                 """
                 INSERT INTO layouts (layout_id, document)
@@ -284,6 +320,9 @@ class SqliteStore:
                     CommandStatus.PENDING.value,
                 ),
             )
+            self._record_command(
+                connection, command, CommandStatus.SUCCEEDED, updated_at
+            )
             updated = connection.execute(
                 """
                     UPDATE device_states
@@ -358,6 +397,7 @@ class SqliteStore:
                     CommandStatus.PENDING.value,
                 ),
             )
+            self._record_command(connection, command, CommandStatus.TIMED_OUT)
             timed_out = CommandRecord(
                 request_id=command.request_id,
                 device_id=command.device_id,
@@ -372,6 +412,60 @@ class SqliteStore:
                     "command": timed_out.as_dict(),
                 }
             )
+
+    @staticmethod
+    def _record_command(connection, command, status, confirmed_at=None):
+        row = connection.execute(
+            "SELECT value_json FROM device_states WHERE device_id=? AND capability=?",
+            (command.device_id, command.capability),
+        ).fetchone()
+        previous = json.loads(row[0]) if row else None
+        terminal = CommandRecord(
+            command.request_id,
+            command.device_id,
+            command.capability,
+            command.value,
+            status,
+        )
+        SqliteStore._insert_event(
+            connection, command_event(terminal, previous, confirmed_at)
+        )
+
+    @staticmethod
+    def _insert_event(connection, entry: dict) -> None:
+        connection.execute(
+            "INSERT INTO activity(device_id, entry) VALUES (?,?)",
+            (entry["deviceId"], json.dumps(entry, ensure_ascii=False)),
+        )
+
+    def record(self, entry: dict) -> None:
+        with self._write_lock, self._connect() as connection:
+            self._insert_event(connection, entry)
+
+    def activity(self, device_id: str | None = None) -> list[dict]:
+        where = "WHERE device_id=?" if device_id else ""
+        with self._connect() as connection:
+            rows = connection.execute(
+                f"SELECT entry FROM activity {where} ORDER BY seq DESC LIMIT 250",
+                (device_id,) if device_id else (),
+            ).fetchall()
+        return [json.loads(row[0]) for row in rows]
+
+    def policy(self, name: str, default):
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT document FROM policies WHERE name=?", (name,)
+            ).fetchone()
+        return json.loads(row[0]) if row else default
+
+    def persist(self, name: str, document, entry: dict | None = None) -> None:
+        with self._write_lock, self._connect() as connection:
+            connection.execute(
+                "INSERT OR REPLACE INTO policies VALUES (?,?)",
+                (name, json.dumps(document, ensure_ascii=False, allow_nan=False)),
+            )
+            if entry is not None:
+                self._insert_event(connection, entry)
 
     def pending_commands(self) -> list[tuple[CommandRecord, float]]:
         with self._connect() as connection:

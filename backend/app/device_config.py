@@ -1,4 +1,6 @@
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
 from app.domain import CapabilityValue
@@ -10,6 +12,7 @@ class Capability:
     initial: CapabilityValue
     choices: tuple[str, ...] = ()
     limits: tuple[int, int] | None = None
+    unit: str = ""
 
     def accepts(self, value: CapabilityValue) -> bool:
         if type(value) is not type(self.initial):
@@ -25,17 +28,27 @@ class Capability:
         if self.choices:
             result["choices"] = list(self.choices)
         if self.limits:
-            result.update(minimum=self.limits[0], maximum=self.limits[1], unit="°C")
+            result.update(minimum=self.limits[0], maximum=self.limits[1])
+            if self.unit:
+                result["unit"] = self.unit
         return result
 
 
-POWER = Capability("boolean", False)
+CAPABILITIES = {
+    "power": Capability("boolean", False),
+    "brightness": Capability("integer", 100, limits=(1, 100), unit="%"),
+    "opening": Capability("integer", 75, limits=(0, 100), unit="%"),
+    "occupied": Capability("boolean", True),
+    "mode": Capability("enum", "cool", ("cool", "dry", "fan")),
+    "targetTemperature": Capability("integer", 24, limits=(16, 30), unit="°C"),
+    "speed": Capability("integer", 2, limits=(1, 3)),
+}
+
+ROOMS = json.loads(Path(__file__).with_name("devices.json").read_text())
+DEVICE_ROOM = {device: room for room, devices in ROOMS.items() for device in devices}
 DEVICES = {
-    "lamp-7": {"power": POWER},
-    "ac-1": {
-        "power": POWER,
-        "mode": Capability("enum", "cool", ("cool", "dry", "fan")),
-        "targetTemperature": Capability("integer", 24, limits=(16, 30)),
-    },
+    device: {key: CAPABILITIES[key] for key in capabilities}
+    for devices in ROOMS.values()
+    for device, capabilities in devices.items()
 }
 BOUND_TEMPLATES = {"lamp-7": "floor-lamp", "ac-1": "wall-ac"}

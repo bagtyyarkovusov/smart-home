@@ -1,0 +1,37 @@
+{
+  "living": {
+    "lamp-7": ["power", "brightness"],
+    "tv": ["power"],
+    "outlet": ["power"],
+    "presence": ["occupied"],
+    "vacuum": ["power"],
+    "shade-living": ["opening"]
+  },
+  "kitchen": {
+    "kitchen-light": ["power", "brightness"],
+    "hood": ["power", "speed"],
+    "shade-kitchen": ["opening"],
+    "fan": ["power"]
+  },
+  "study": {
+    "ac-1": ["power", "mode", "targetTemperature"],
+    "heater": ["power"],
+    "router": ["power"],
+    "shade-study": ["opening"]
+  },
+  "bedroom": {
+    "bed-light": ["power", "brightness"],
+    "shade": ["opening"],
+    "humidifier": ["power"]
+  },
+  "bath": {
+    "bath-light": ["power", "brightness"],
+    "shade-bath": ["opening"],
+    "dehumidifier": ["power"],
+    "exhaust": ["power"]
+  },
+  "guest": {
+    "guest-light": ["power", "brightness"],
+    "shade-guest": ["opening"]
+  }
+}
