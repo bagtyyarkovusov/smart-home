@@ -1,9 +1,12 @@
 """Resident-visible audit trail; never include raw payloads or exception text."""
 
+from contextvars import ContextVar
 from datetime import UTC, datetime
 
 from app.device_config import DEVICE_ROOM
 from app.domain import CommandRecord
+
+actor = ContextVar("actor", default="system")
 
 
 def timestamp() -> str:
@@ -13,6 +16,7 @@ def timestamp() -> str:
 def event(kind: str, status: str, room: str, zh: str, en: str, **details) -> dict:
     return {
         "time": timestamp(),
+        "actor": actor.get(),
         "type": kind,
         "room": room,
         "deviceId": "",
