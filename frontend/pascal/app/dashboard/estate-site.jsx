@@ -1,11 +1,12 @@
 import { useMemo } from 'react'
+import { balcony } from './balcony.mjs'
 import { parts, Structure } from './estate-geometry'
 import { lightAt } from './model.mjs'
 import { Garage } from './estate-garage'
 
 const plaster = '#fff5e5', graphite = '#303940', bronze = '#77503a', oak = '#bf8453'
 const amber = '#ffcc85', silver = '#b5b8b5', glass = '#91bed1'
-const bay = 2.85
+const bay = balcony.elevation
 
 function staircase() {
   const { groups, box, post } = parts()
@@ -51,7 +52,11 @@ function villa(p) {
   box(plaster, 5.7,2.71,4.9, 11.4,.27,6.6)
   box(plaster, 9.7,2.71,-.035, 3.4,.27,.13)
   for (const y of [0, bay]) {
-    glazing(p, 0,y,8.22, 11.4,8)
+    if (y) {
+      const { x, width } = balcony.door
+      glazing(p, 0,y,balcony.z, x-width/2,1)
+      glazing(p, x+width/2,y,balcony.z, 11.4-x-width/2,7)
+    } else glazing(p, 0,y,8.22, 11.4,8)
     glazing(p, -.026,y,0, 8.22,6,true)
     glazing(p, 0,y,-.035, 8,6)
     box(plaster, 9.7,y+1.29,-.045, 3.4,2.58,.15)
@@ -70,7 +75,7 @@ function villa(p) {
   bulb(amber, -.67,2.425,3.34, .14,.032,1.33)
   box(plaster, -.83,-.13,3.34, 1.68,.25,2)
   // Staggered cedar fins, with deep reveals and alternating grain.
-  for (const [start, y, count] of [[2.18,0,8],[7.42,0,7],[.13,bay,11],[7.35,bay,9]]) {
+  for (const [start, y, count] of [[2.18,0,8],[7.42,0,7],[.13,bay,7],[7.35,bay,9]]) {
     for (let i = 0; i < count; i++) {
       box(i % 3 ? oak : '#d09a66', start+i*.144,y+1.29,8.42, .083,2.58,.32)
     }
@@ -80,12 +85,7 @@ function villa(p) {
     box(graphite,x,1.65,8.34,.14,.48,.13)
     bulb(amber,x,1.65,8.415,.1,.4,.03)
   }
-  // Deep balcony, dark shadow line and cantilevered roof.
-  box(plaster, 5.71,2.69,8.9, 12.38,.29,1.55)
-  box(graphite, 5.71,2.51,8.9, 12.32,.075,1.51)
-  bulb(amber, 5.71,2.49,9.675, 12,.042,.048)
-  glazing(p, -.37,bay,9.57, 12.14,8,false,.96)
-  for (const x of [-.37,11.77]) glazing(p, x,bay,8.2, 1.37,1,true,.96)
+  // Cantilevered roof. The balcony itself is shared across all upper views.
   box(graphite, 5.68,5.45,4.54, 12.66,.15,10.4)
   box(plaster, 5.68,5.69,4.54, 12.74,.33,10.49)
   box('#bab9ad', 5.68,5.86,4.54, 12.21,.024,9.96)
@@ -152,8 +152,6 @@ function garden(p) {
     }
   }
   hedge(8.31,.01,10.14,3.4,.55)
-  hedge(3.76,bay,9.19,1.85,.58)
-  hedge(10.51,bay,9.2,1.93,.56)
   hedge(15.46,bay,5.2,.55,4.55)
   hedge(-3.51,-.16,5.51,.66,8.5)
   hedge(17.69,-.16,7.21,.75,6.3)
@@ -208,7 +206,12 @@ function garden(p) {
 
 function garageShell(p) {
   const { box, bulb } = p
-  box('#92948f',13.6,-.135,5.11,4.4,.18,6.21)
+  box('#6e6965',13.6,-.135,5.11,4.4,.18,6.21)
+  box('#423c37',13.6,1.2,2.133,3.84,2.44,.08)
+  for (let i = 0; i < 23; i++) box(i%3 ? '#805837' : '#926744',15.479,1.162,2.31+i*.25,.06,2.39,.079)
+  for (const x of [12.39,14.82]) box('#debd8a',x,-.041,5.49,.035,.006,4.89)
+  box('#35332f',13.6,-.035,8.09,3.69,.012,.096)
+  for (let i = 0; i < 19; i++) box('#746963',11.91+i*.187,-.027,8.09,.027,.005,.078)
   box(plaster,13.6,1.25,2,4.4,2.6,.22)
   box(plaster,15.67,1.25,5.1,.26,2.6,6.2)
   box(plaster,11.57,1.25,5.1,.27,2.6,6.2)

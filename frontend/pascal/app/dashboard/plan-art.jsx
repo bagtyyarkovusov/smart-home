@@ -1,3 +1,4 @@
+import { balcony, balconyDoorWall } from './balcony.mjs'
 import { lightAt, wallRuns, windowCurtainId } from './model.mjs'
 
 const border = '#695e50'
@@ -20,6 +21,25 @@ export function PlanFinishes() {
   </defs>
 }
 
+export function PlanBalcony({plan,lit}) {
+  const front = balcony.z + balcony.d - .06
+  const left = balcony.x + .06, right = balcony.x + balcony.w - .06
+  const { x, z } = balcony.cafe
+  const door = balcony.door
+  return <g pointerEvents="none" strokeWidth=".05" stroke="#695852">
+    <path d={`M${left} ${balcony.z}V${front}H${right}V${balcony.z}`} fill="none" stroke="#709fa9" strokeWidth=".093"/>
+    {balcony.planters.map(p=><rect key={p.x} x={p.x-p.w/2} y={p.z-.18}
+      width={p.w} height=".36" rx=".025" fill="#78815b"/>)}
+    <circle cx={x} cy={z} r=".32" fill="#b88460"/>
+    {[-.72,.72].map(dx=><rect key={dx} x={x+dx-.2} y={z-.23} width=".4" height=".46" rx=".04" fill="#bb976c"/>)}
+    {!plan.walls.some(balconyDoorWall) && <path d={`M${door.x-door.width/2} ${balcony.z}h${door.width/2}`}
+      stroke="#789cae" strokeWidth=".1"/>}
+    <rect x="9.46" y={balcony.z+.018} width=".18" height=".16" rx=".023" fill="#41444e"/>
+    {lit && <path d={`M4.84 ${balcony.z+.08}l-.48 .74h.96zM8.30 ${balcony.z+.08}l-.48 .74h.96z`}
+      fill="#ffda95" fillOpacity=".63" stroke="none"/>}
+  </g>
+}
+
 export function PlanWall({ wall, openings, t }) {
   const { angle, runs } = wallRuns(wall, openings)
   return <g pointerEvents="none" transform={`translate(${wall.start.join(' ')}) rotate(${angle * 180 / Math.PI})`}>
@@ -31,6 +51,8 @@ export function PlanWall({ wall, openings, t }) {
         <rect width={width} height=".13" y="-.065" fill="#d6eced" stroke="#537b82" strokeWidth=".023" />
         <path d={`M0 -.035H${width} M0 .035H${width} M${width / 2} -.065V.065`} stroke="#709fa9" strokeWidth=".019" />
       </g>
+      if (balconyDoorWall(wall)) return <path key={opening.id} d={`M${from} 0h${width/2}`} stroke="#789cae" strokeWidth=".1"/>
+      if (opening.openingKind === 'opening') return null
       const side = opening.swingDirection === 'outward' ? -1 : 1
       const right = opening.hingesSide === 'right'
       const sign = right ? -1 : 1

@@ -88,7 +88,14 @@ def presets():
 
     lights_off = [
         action(d, False)
-        for d in ("tv", "lamp-7", "kitchen-light", "guest-light", "bath-light")
+        for d in (
+            "tv",
+            "lamp-7",
+            "kitchen-light",
+            "guest-light",
+            "bath-light",
+            "balcony-light",
+        )
     ]
     close = [shade(d, 0) for d, props in DEVICES.items() if "opening" in props]
     return [
@@ -213,6 +220,15 @@ def presets():
             action("router", True),
         ),
         scene(
+            "BalconyEvening",
+            "阳台夜景",
+            "Balcony Evening",
+            "balcony",
+            action("balcony-light", 55, "brightness"),
+            action("balcony-light", True),
+            shade("shade-balcony", 90),
+        ),
+        scene(
             "Cooking",
             "烹饪",
             "Cooking",
@@ -271,6 +287,10 @@ def presets():
             action("guest-light", False),
         ),
     ]
+
+
+class SceneBusy(ValueError):
+    """Another scene currently owns the appliance queue."""
 
 
 class SceneStrategy:
@@ -425,11 +445,16 @@ class SceneStrategy:
         *,
         restoring=False,
         scheduled=False,
+        run_id=None,
     ):
+        if run_id and (
+            previous := next((r for r in self.runs if r["id"] == run_id), None)
+        ):
+            return previous
         if self.task and not self.task.done():
-            raise ValueError("A scene is already running")
+            raise SceneBusy("A scene is already running")
         run = {
-            "id": uuid4().hex,
+            "id": run_id or uuid4().hex,
             "sceneId": scene.id,
             "owner": owner,
             "restoring": restoring,

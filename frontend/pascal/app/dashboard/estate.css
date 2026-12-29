@@ -65,7 +65,6 @@
 .dash-device .dash-icon {height:34px}
 .dashboard .dash-device strong {font-size:14px}
 .dashboard .dash-list .ha-compact {margin:12px}
-.garage-preview {height:clamp(260px,40vh,480px);overflow:hidden;border-radius:15px;margin-bottom:14px}
 .account-hub {display:grid;grid-template-columns:1.5fr 1fr;gap:18px;align-items:start}
 .account-hub form,.account-hub p {padding:20px}
 .account-hub form {display:grid;gap:15px}

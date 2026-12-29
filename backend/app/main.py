@@ -12,7 +12,7 @@ from starlette.convertors import PathConvertor, register_url_convertor
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from app.activity import event
-from app.auth import ORIGIN, account, install_sessions
+from app.auth import ORIGIN, account, account_enabled, install_sessions
 from app.climate import ClimateStrategy
 from app.control import (
     CommandService,
@@ -407,11 +407,13 @@ def create_app(
             with CancelScope(shield=True):
                 await events.unsubscribe(queue)
 
-    def run_household_scene(name, owner):
+    def run_household_scene(name, owner, run_id=None):
+        if not account_enabled(store, owner):
+            raise ValueError("Account unavailable")
         scene = scenes.scenes[name]
         if owner != "admin" and scene.simulates_sensor():
             raise ValueError("Sensor simulation requires an administrator")
-        return scenes.start(scene, None, owner)
+        return scenes.start(scene, None, owner, run_id=run_id)
 
     advance_travelling_vehicle = add_energy_routes(
         application,

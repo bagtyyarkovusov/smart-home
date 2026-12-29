@@ -130,7 +130,8 @@ class ClimateStrategy:
     def __init__(self, store, manual):
         self.store = store
         self.manual = manual
-        self.rooms = store.policy("climate", {key: initial() for key in ROOMS})
+        saved = store.policy("climate", {})
+        self.rooms = {room: saved.get(room) or initial() for room in ROOMS}
         self.pending = {}
         self.task = None
 

@@ -1,5 +1,5 @@
-import { useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, MathUtils, Vector3 } from 'three'
 import { parts, Structure } from './estate-geometry'
 
@@ -56,14 +56,13 @@ function trim() {
   box(pearl,0,.475,2.208,.49,.113,.026)
   box(ink,0,.614,2.186,1.47,.095,.038)
   box(chrome,0,.222,2.145,1.32,.036,.096)
-  box('#d9453b',0,.738,-2.187,1.51,.085,.035)
+  box('#822929',0,.744,-2.187,1.53,.088,.043)
+  box('#ef605b',0,.748,-2.211,1.47,.027,.012)
+  box(ink,0,.415,-2.184,1.36,.114,.080)
+  box(chrome,0,.292,-2.171,1.10,.051,.08)
+  box('#d6d4cc',0,.471,-2.23,.37,.102,.021)
+  for (const side of [-1,1]) box('#922e2f',side*.57,.315,-2.188,.16,.037,.04)
   for (const side of [-1,1]) {
-    for (const z of [-1.39,1.38]) {
-      post('#1c2428',side*.905,.36,z,.72,.239,.72,0,0,Math.PI/2)
-      post(chrome,side*1.026,.36,z,.504,.026,.504,0,0,Math.PI/2)
-      post(ink,side*1.042,.36,z,.427,.027,.427,0,0,Math.PI/2)
-      for (let i = 0; i < 5; i++) box(chrome,side*1.057,.36,z,.014,.044,.48,i*Math.PI/5)
-    }
     box(pearl,side*.753,1.214,.699,.079,.04,1.17,.53)
     box(ink,side*.828,1.2,-.29,.043,.55,.09,0,0,side*.074)
     box(pearl,side*.996,1.027,.812,.223,.103,.144)
@@ -73,24 +72,44 @@ function trim() {
   return groups
 }
 
-function Vehicle({ moving }) {
+function wheel() {
+  const { groups, box, post } = parts()
+  post('#1c2428',0,0,0,.72,.239,.72,0,0,Math.PI/2)
+  for (const side of [-1,1]) {
+    post(chrome,side*.121,0,0,.504,.026,.504,0,0,Math.PI/2)
+    post(ink,side*.137,0,0,.427,.027,.427,0,0,Math.PI/2)
+    for (let i = 0; i < 5; i++) box(chrome,side*.152,0,0,.014,.044,.48,i*Math.PI/5)
+  }
+  return groups
+}
+
+function Vehicle({ moving, spin }) {
   const groups = useMemo(trim, [])
+  const rims = useMemo(wheel, [])
+  const wheels = useRef([])
+  useFrame(() => {
+    for (const wheel of wheels.current) {
+      if (wheel) wheel.rotation.x = spin.current
+    }
+  })
   return <>
     <Shell geometry={body} paint={pearl} />
     <Shell geometry={windshield} paint="#243f52" />
     <Structure groups={groups} />
-    {[-1,1].map(side => <mesh key={side} position={[side*.501,.616,2.218]}>
-      <boxGeometry args={[.431,.042,.036]} />
-      <meshBasicMaterial color={moving ? '#fff8d6' : '#b8dfe8'} />
-    </mesh>)}
+    {[-.905,.905].flatMap(x => [-1.39,1.38].map((z,i) =>
+      <group key={x+':'+z} ref={node => { wheels.current[x < 0 ? i : i + 2] = node }}
+        position={[x,.36,z]}><Structure groups={rims} /></group>))}
+    {[-1,1].map(side => <group key={side} position={[side*.501,.616,2.218]}>
+      <mesh>
+        <boxGeometry args={[.431,.042,.036]} />
+        <meshBasicMaterial color={moving ? '#fff8d6' : '#b8dfe8'} />
+      </mesh>
+      {moving && <pointLight position={[0,-.21,.32]} color="#fff3c2" intensity={5} distance={3.5}/>}
+    </group>)}
   </>
 }
 
-function Charger({ connected, distance }) {
-  const cable = useRef()
-  useFrame(() => {
-    cable.current.visible = !connected || distance.current === 0
-  })
+function Charger({ connected, charging }) {
   const groups = useMemo(() => {
     const { groups, box } = parts()
     box(ink,15.194,.724,7.53,.26,1.52,.24)
@@ -107,9 +126,9 @@ function Charger({ connected, distance }) {
     <Structure groups={groups} />
     <mesh position={[15.19,1.47,7.748]}>
       <boxGeometry args={[.24,.101,.03]} />
-      <meshBasicMaterial color={connected ? '#6bffc4' : '#6aa6d0'} />
+      <meshBasicMaterial color={charging ? '#efb991' : connected ? '#bac9dd' : '#717782'} />
     </mesh>
-    <mesh ref={cable}>
+    <mesh>
       <tubeGeometry args={[lead,32,.025,8,false]} />
       <meshStandardMaterial color={ink} />
     </mesh>
@@ -130,53 +149,79 @@ function doorPosition(panel, travel) {
   return [Math.min(y,2.08)+.248*Math.sin(angle), 8.12-.248*(1-Math.cos(angle))-Math.max(0,y-2.47), -angle]
 }
 
-function drive(car, distance) {
-  const angle = MathUtils.clamp((distance - 6.1) / 3.4,0,Math.PI/2)
-  const x = 13.6 - 3.4*(1-Math.cos(angle)) - Math.max(0,distance-6.1-3.4*Math.PI/2)
-  const z = 5.36 + Math.min(distance,6.1) + 3.4*Math.sin(angle)
-  car.visible = x > -6.21
-  car.position.set(x, -.045 - .124*MathUtils.smoothstep(z,12.36,14.49), z)
-  car.rotation.y = -angle
+const parkingZ = 5.36, turningZ = 10.98, radius = 2.52
+const straight = turningZ - parkingZ, arc = radius * Math.PI / 2
+const roadZ = turningZ + radius, bayX = 13.6, roadEndX = 24
+
+function drive(car, phase, fraction) {
+  let x = bayX, z = parkingZ, yaw = Math.PI, rotation = 0
+  if (phase === 'away' || phase === 'pulling-away') {
+    const from = bayX - radius
+    const distance = (phase === 'away' ? 1 : fraction) * (roadEndX - from)
+    x = from + distance
+    z = roadZ
+    yaw = Math.PI / 2
+    rotation = distance - straight - arc
+  } else if (phase === 'arriving' || phase === 'reversing') {
+    const arriving = phase === 'arriving'
+    const road = roadEndX - bayX - radius
+    const distance = arriving ? (1-fraction) * (straight + arc + road) : fraction * (straight + arc)
+    const angle = MathUtils.clamp((distance - straight) / radius, 0, Math.PI/2)
+    const offset = radius * (1-Math.cos(angle))
+    x += arriving ? offset + Math.max(0,distance-straight-arc) : -offset
+    z += Math.min(distance,straight) + radius*Math.sin(angle)
+    yaw += arriving ? angle : -angle
+    rotation = arriving ? straight + arc + road - distance : -distance
+  }
+  car.visible = phase !== 'away'
+  car.position.set(x, -.045 - .124*MathUtils.smoothstep(z,11.45,roadZ), z)
+  car.rotation.y = yaw
+  return rotation / .36
 }
 
 export function Garage({ garage, motion, onGarage }) {
   const groups = useMemo(shutter, [])
-  const panels = useRef([]), car = useRef()
-  const opening = useRef((garage.position || 0)*2.65)
-  const distance = useRef(garage.parked ? 0 : 28)
+  const panels = useRef([]), car = useRef(), spin = useRef(0)
+  const phase = garage.vehiclePhase || (garage.parked ? 'parked' : 'away')
+  const progress = garage.vehicleProgress || 0
+  const travel = useRef({ phase, progress })
+  const invalidate = useThree(state=>state.invalidate)
+  useEffect(() => {
+    if (!motion) invalidate()
+  }, [invalidate, motion, phase, progress, garage.position, garage.vehiclePaused])
   useFrame((_, delta) => {
-    const movingThrough = garage.parked ? distance.current > 0 : distance.current < 5.6
-    const target = (motion && movingThrough) ? 2.65 : (garage.position || 0)*2.65
-    opening.current = motion ? MathUtils.damp(opening.current, target, 5, delta) : target
     panels.current.forEach((panel, index) => {
-      const [y,z,angle] = doorPosition(index, opening.current)
-      panel.position.set(13.6,y,z)
+      if (!panel) return
+      const [y,z,angle] = doorPosition(index, (garage.position || 0)*2.65)
+      panel.position.set(bayX,y,z)
       panel.rotation.x = angle
     })
-    if (!motion) distance.current = garage.parked ? 0 : 28
-    else if (opening.current > 2.01 || (distance.current >= 5.6 && !garage.parked)) {
-      distance.current = MathUtils.clamp(distance.current + (garage.parked ? -1 : 1)*delta*6.8, 0, 28)
+    if (!motion || phase !== travel.current.phase || garage.vehiclePaused) {
+      travel.current = { phase, progress }
+    } else {
+      travel.current.progress = MathUtils.damp(travel.current.progress, progress, 18, delta)
     }
-    drive(car.current, distance.current)
+    spin.current = drive(car.current, phase, travel.current.progress)
   })
+  const moving = phase !== 'parked' && phase !== 'away' && !garage.vehiclePaused
   return <>
     {Array.from({ length: 6 }, (_, index) =>
       <group key={index} ref={node => { panels.current[index] = node }}>
         <Structure groups={groups} />
       </group>)}
-    <group ref={car}><Vehicle moving={!garage.parked} /></group>
-    <Charger connected={garage.parked && garage.charging} distance={distance} />
-    <pointLight position={[13.6,2,7.68]} color="#ffdab0" distance={5} intensity={garage.open ? 12 : 0} />
+    <group ref={car}><Vehicle moving={moving} spin={spin} /></group>
+    <Charger connected={garage.connected} charging={garage.charging} />
+    <pointLight position={[13.6,2.12,7.68]} color="#ffdab0" distance={6} intensity={garage.position ? 12 : 4} />
     {garage.obstructed && <mesh castShadow position={[13.02,.207,8.48]}>
       <boxGeometry args={[.58,.49,.49]} />
       <meshStandardMaterial color="#eb9a46" />
     </mesh>}
-    <mesh position={[13.6,1.18,8.47]} onClick={event => {
+    {onGarage && <mesh position={[13.6,1.18,8.47]} onClick={event => {
       event.stopPropagation()
-      if (event.delta <= 4) onGarage()
+      if (event.delta <= 4) onGarage?.()
     }}>
       <planeGeometry args={[4.18,2.48]} />
       <meshBasicMaterial colorWrite={false} depthWrite={false} />
-    </mesh>
+    </mesh>}
   </>
 }

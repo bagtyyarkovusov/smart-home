@@ -1,8 +1,11 @@
 """Energy and garage routes for the local household."""
 
+import logging
+import sqlite3
 import time
 from copy import deepcopy
 from threading import Lock
+from uuid import uuid4
 
 from anyio import sleep
 from fastapi import FastAPI, HTTPException, Request
@@ -19,6 +22,7 @@ from app.energy_model import (
     initial,
     view,
 )
+from app.scenes import SceneBusy
 
 
 def add_energy_routes(
@@ -29,13 +33,18 @@ def add_energy_routes(
     def update(change=None, actor=None, *, travelling_only=False):
         with lock:
             state = store.policy("energy", None)
-            if travelling_only and (not state or not state.get("trip")):
+            if travelling_only and (
+                not state or not (state.get("trip") or state.get("pendingHome"))
+            ):
                 return None
             watts = device_watts(device_snapshot)
             now = clock()
             state = state or initial(now, watts)
             state.setdefault("season", "summer")
             home_actor = advance(state, now)
+            pending = state.setdefault("pendingHome", [])
+            if home_actor:
+                pending.append({"id": uuid4().hex, "actor": home_actor})
             state["watts"] = watts
             away_actor = None
             rejection = None
@@ -65,15 +74,32 @@ def add_energy_routes(
                     actor=actor,
                 )
             store.persist("energy", state, None if rejection else entry)
-            return view(state), home_actor, away_actor, rejection
+            return view(state), next(iter(pending), None), away_actor, rejection
 
-    def complete(result):
-        data, home_actor, away_actor, rejection = result
-        for scene, owner in (("Home", home_actor), ("Away", away_actor)):
-            if owner is None:
-                continue
+    def acknowledge_home(run_id):
+        with lock:
+            state = store.policy("energy", None)
+            state["pendingHome"] = [
+                entry for entry in state["pendingHome"] if entry["id"] != run_id
+            ]
+            store.persist("energy", state)
+
+    async def complete(result):
+        data, pending_home, away_actor, rejection = result
+        if pending_home:
             try:
-                data["arrival"] = on_scene(scene, owner)["status"]
+                data["arrival"] = on_scene(
+                    "Home", pending_home["actor"], pending_home["id"]
+                )["status"]
+            except SceneBusy:
+                pass  # The background worker retries after the current scene settles.
+            except (ValueError, KeyError, HTTPException):
+                data["arrival"] = "failed"
+            if "arrival" in data:
+                await run_in_threadpool(acknowledge_home, pending_home["id"])
+        if away_actor:
+            try:
+                data["arrival"] = on_scene("Away", away_actor)["status"]
             except (ValueError, KeyError, HTTPException):
                 data["arrival"] = "failed"
         if rejection:
@@ -83,13 +109,16 @@ def add_energy_routes(
     async def advance_travelling_vehicle():
         while True:
             await sleep(0.5)
-            result = await run_in_threadpool(update, travelling_only=True)
-            if result:
-                complete(result)
+            try:
+                result = await run_in_threadpool(update, travelling_only=True)
+                if result:
+                    await complete(result)
+            except sqlite3.Error:
+                logging.exception("Garage update interrupted; retrying")
 
     @application.get("/api/energy")
     async def read_energy():
-        return complete(await run_in_threadpool(update))
+        return await complete(await run_in_threadpool(update))
 
     @application.post("/api/energy")
     async def change_energy(change: Change, request: Request):
@@ -101,6 +130,6 @@ def add_energy_routes(
             raise HTTPException(422, "invalid_change")
         if change.model_fields_set - RESIDENT and user["role"] != "admin":
             raise HTTPException(403, "admin_only")
-        return complete(await run_in_threadpool(update, change, user["username"]))
+        return await complete(await run_in_threadpool(update, change, user["username"]))
 
     return advance_travelling_vehicle

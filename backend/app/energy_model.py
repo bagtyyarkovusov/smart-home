@@ -22,6 +22,7 @@ RATINGS = {
     "lamp-7": 12,
     "kitchen-light": 24,
     "bath-light": 18,
+    "balcony-light": 12,
     "guest-light": 20,
     "bed-light": 9,
 }

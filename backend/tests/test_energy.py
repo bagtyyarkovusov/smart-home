@@ -6,6 +6,7 @@ from app.auth import install_sessions
 from app.energy import add_energy_routes
 from app.main import create_app
 from app.persistence import SqliteStore
+from app.scenes import SceneBusy
 
 URL = "/api/energy"
 
@@ -51,8 +52,10 @@ def sim(tmp_path):
 
     scenes = []
 
-    def run_scene(name, owner):
-        scenes.append((name, owner))
+    def run_scene(name, owner, run_id=None):
+        if post.scene_busy:
+            raise SceneBusy("Scene running")
+        scenes.append((name, owner, run_id))
         return {"status": "pending"}
 
     add_energy_routes(
@@ -70,6 +73,7 @@ def sim(tmp_path):
             return client.post(URL, json=patch) if patch else client.get(URL)
 
         post.scenes = scenes
+        post.scene_busy = False
         yield post
 
 
@@ -92,10 +96,13 @@ def test_charging_and_door_interlocks(sim):
     assert sim(door="close").status_code == 409
     assert sim(enabled=True).status_code == 409
     assert sim.scenes == []
+    sim.scene_busy = True
     assert sim(11).json()["garage"]["parked"]
-    assert len(sim.scenes) == 1
+    assert sim.scenes == []
+    sim.scene_busy = False
     assert sim(2).json()["garage"]["parked"]
-    assert len(sim.scenes) == 1
+    assert sim().json()["garage"]["parked"]
+    assert [name for name, _, _ in sim.scenes] == ["Home"]
     assert sim(door="close").json()["garage"]["motion"] == -1
     assert sim(1, obstructed=True).json()["garage"]["motion"] == 1
     assert sim(door="close").status_code == 409
