@@ -1,0 +1,134 @@
+.security-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(18rem, 1fr);
+  gap: 16px;
+  align-items: start;
+  color: #f3ede6;
+}
+.security-page :is(.security-view, .security-controls section), .security-banner {
+  background: #19191c;
+  border: 1px solid #3c3737;
+  border-radius: 16px;
+}
+.security-view { overflow: hidden }
+.security-page h2 { margin: 0; font-size: 1.03rem; font-weight: 690 }
+.security-page p { color: #c1b8b5; font-size: .875rem; margin-block: 6px 0 }
+.security-view header { display: flex; align-items: center; gap: 12px; padding: 18px }
+.security-view header svg, .security-banner svg { color: #efb991; flex: none }
+.security-camera {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: clamp(16rem, 26vw, 26rem);
+  overflow: hidden;
+  isolation: isolate;
+  background: #101417;
+}
+.security-camera-gallery {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9%;
+  z-index: -1;
+  perspective: 300px;
+  background:
+    linear-gradient(170deg, #10141740, #101417 82%),
+    repeating-linear-gradient(90deg, transparent 0 31px, #b7ccde27 32px 33px),
+    repeating-linear-gradient(0deg, transparent 0 31px, #b7ccde27 32px 33px);
+}
+.security-camera-gallery div {
+  width: 16%;
+  height: 53%;
+  border: 1px solid #bac9dd81;
+  border-bottom: 3px double #bac9dd81;
+  background: linear-gradient(130deg, #bac9dd15, #10141710 80%);
+  transform: rotateY(18deg);
+}
+.security-camera-gallery div:nth-child(2) { height: 35%; transform: none }
+.security-camera-gallery div:last-child { transform: rotateY(-18deg) }
+.security-camera[data-lit='true'] .security-camera-gallery div {
+  border-color: #efb991;
+  background: linear-gradient(120deg, #efb9916b, #efb99112 76%);
+  box-shadow: 0 18px 55px #efb99126;
+}
+.security-caption {
+  margin: 14px;
+  padding: 8px 12px;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #dce5f2;
+  background: #15171bee;
+  border: 1px solid #43454c;
+  border-radius: 7px;
+  font-size: .875rem;
+}
+.security-caption [role='timer'], .security-banner [role='timer'] { font-variant-numeric: tabular-nums }
+.security-camera[data-phase='alert'] .security-caption, .security-banner[data-phase='alert'] {
+  color: #ffd3b8;
+  border-color: #c26854;
+}
+.security-path {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0 14px 14px;
+  margin: 0;
+  list-style: none;
+  font-size: .8rem;
+  text-align: center;
+}
+.security-path li { position: relative; padding: 14px 6px 0; color: #bac9dd; border-top: 1px solid #8496aa }
+.security-path li::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #bac9dd;
+  border-radius: 50%;
+  background: #101417;
+}
+.security-path li[data-reached='true'] { color: #efb991; border-color: #efb991 }
+.security-path li[data-reached='true']::before { background: #efb991; border-color: #efb991 }
+.security-path li[aria-current]::before { outline: 3px solid #efb99166; outline-offset: 2px }
+.security-device-strip, .security-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px }
+.security-page button, .security-banner button {
+  border: 1px solid #554c4b;
+  border-radius: 8px;
+  padding: 8px 11px;
+  min-height: 38px;
+  color: #f3ede6;
+  background: #272526;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: .85rem;
+  text-align: left;
+}
+.security-page button[aria-pressed='true'] { border-color: #efb991; background: #3b2d27; color: #ffd7b9 }
+.security-page button:hover:not(:disabled), .security-banner button:hover { border-color: #f5c9ad }
+.dashboard :is(.security-page, .security-banner) button:focus-visible { outline-color: #f5c9ad }
+.security-controls { display: grid; gap: 10px }
+.security-controls section { padding: 14px }
+.security-controls header, .security-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
+.security-controls header { justify-content: space-between }
+.security-modes, .security-sensors { margin-top: 10px }
+.security-sensors { display: grid; gap: 5px }
+.security-sensors button small { margin-left: auto; color: #d4c7be }
+.security-disarm { margin-top: 10px }
+.security-log { list-style: none; padding: 0; margin: 8px 0 0; max-height: 142px; overflow: auto; font-size: .85rem }
+.security-log li { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px solid #3c3737 }
+.security-log time { color: #bac9dd; font-variant-numeric: tabular-nums }
+.security-page .security-sound-note { padding: 0 12px 12px }
+.security-banner { color: #f3ede6; margin: 8px 0 12px }
+.security-banner strong { margin-right: auto }
+@media (max-width: 800px) {
+  .security-page { grid-template-columns: minmax(0, 1fr) }
+  .security-page button, .security-banner button { min-height: 44px }
+}

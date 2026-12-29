@@ -18,10 +18,11 @@ import {useAccount} from '../session'
 import {EnergyPage, useEnergy} from './energy'
 import {Household} from './household'
 import {RoomPresets} from './presets'
+import {SecurityBanner, SecurityPage, useSecurityDrill} from './security'
 import {measurements} from './layers.mjs'
 import {villaLayout, floorPlans, utilityRoom} from './villa.mjs'
 import {LayoutDashboard, Boxes, Sparkles, Thermometer, Zap, CarFront, History, Users, BatteryMedium,
-  Droplets, Sofa, CookingPot, BedDouble, Bath, Monitor, DoorClosed, Utensils, Shirt, ShieldCheck, UserRound, Layers, ChevronRight} from 'lucide-react'
+  Droplets, Sofa, CookingPot, BedDouble, Bath, Monitor, DoorClosed, Utensils, Shirt, ShieldCheck, Shield, UserRound, Layers, ChevronRight} from 'lucide-react'
 import './dashboard.css'
 import './estate.css'
 
@@ -79,7 +80,7 @@ function Plan(props) {
 }
 
 const navIcons={overview:LayoutDashboard,devices:Boxes,scenes:Sparkles,climate:Thermometer,
-  energy:Zap,garage:CarFront,activity:History,household:Users}
+  energy:Zap,garage:CarFront,security:Shield,activity:History,household:Users}
 const roomIcons={living:Sofa,kitchen:CookingPot,bath:Bath,ensuite:Bath,bedroom:BedDouble,guest:BedDouble,
   study:Monitor,foyer:DoorClosed,dining:Utensils,wardrobe:Shirt,laundry:Shirt,suite:BedDouble}
 const sceneIcons = { Home:House, Away:DoorOpen, Sleep:Moon }
@@ -114,12 +115,14 @@ export default function Dashboard() {
   const describe = entry => localizedName(entry, language)
   const {username,role}=useAccount()
   const admin=role==='admin'
+  const security=useSecurityDrill()
   const energy=useEnergy()
   const data=energy.data
   const [view,setView]=useState('exterior')
   const [layer,setLayer]=useState('')
   const tabs = {overview:t('总览'), devices:say('设备管理','Devices'), scenes:say('房间场景','Room scenes'),
     climate:say('温湿度调控','Climate control'),energy:say('家庭能源','Energy'),garage:say('车库','Garage'),
+    security:say('安防演练','Security drill'),
     ...(admin?{activity:t('运行日志'),household:say('用户与系统','Household')}: {})}
   const [tab, setTab] = useState('overview')
   const [sample] = useState(villaLayout)
@@ -300,7 +303,8 @@ export default function Dashboard() {
       </header>
       {(offline||layoutError||error) && <div role="alert" className="dash-notice">{error||say('数据暂不可用，请重新加载。','Home data unavailable. Reload to continue.')}
         <button onClick={()=>{setError('');refresh();load()}}>{say('重试','Retry')}</button></div>}
-      {unavailable ? <p role="status">{!offline&&!layoutError && t('正在加载户型')}</p> : tab==='overview' ? <>
+      {tab!=='security' && <SecurityBanner {...{security,language}} open={()=>navigate('security')}/>}
+      {tab==='security' ? <SecurityPage {...{security,language}}/> : unavailable ? <p role="status">{!offline&&!layoutError && t('正在加载户型')}</p> : tab==='overview' ? <>
         <div className="dash-grid">
           <section className="dash-panel dash-plan" data-full={full}>
             <header>
