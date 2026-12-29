@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Clone, Html, OrbitControls, useGLTF, useTexture } from '@react-three/drei'
 import { CanvasTexture, Color, MathUtils, RepeatWrapping, SRGBColorSpace, Vector3, Object3D } from 'three'
@@ -437,7 +437,17 @@ function Storey({ plan, room, selectRoom, bindings, lampOn, controls, fullWalls,
 }
 
 export default function HomeScene(props) {
-  const {plan,plans,room,view,motion,hour,energy,onGarage,controls,t}=props
+  const {plan,plans,room,view,hour,energy,onGarage,controls,t}=props
+  // Software rasterizers can stall even the surrounding HTML controls when
+  // continuously shading two furnished floors. Draw only on changes there.
+  const [software,setSoftware]=useState(null)
+  function configure({gl}) {
+    const context=gl.getContext()
+    const info=context.getExtension('WEBGL_debug_renderer_info')
+    const name=info ? context.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''
+    setSoftware(/swiftshader|llvmpipe|softpipe|software rasterizer/i.test(name))
+  }
+  const motion=props.motion && !software
   const outside=view==='exterior', split=view==='split'
   const focus=plan.sample && !utilityRoom(room) && plan.rooms.find(r=>r.id===room)
   const {x,z,w,d}=focus||plan
@@ -446,8 +456,10 @@ export default function HomeScene(props) {
   const overlay=useRef(null), orbit=useRef(null)
   return <div className="home-scene">
     <div className="home-scene-overlay" ref={overlay} />
-    <Canvas orthographic dpr={[1,1.65]} shadows camera={{position:[6,12,12],near:.05,far:250}}
+    <Canvas orthographic onCreated={configure} dpr={software ? .75 : [1,1.65]}
+      shadows={software===false} frameloop={software?'demand':'always'} camera={{position:[6,12,12],near:.05,far:250}}
       fallback={<p className="home-no-webgl">{t('浏览器无法启动 3D。可以切换到 2D 户型图。')}</p>}>
+      {software!==null && <>
       <OrbitControls ref={orbit} minZoom={3} maxZoom={1200}
         minPolarAngle={.05} maxPolarAngle={Math.PI*.48} makeDefault />
       <FitCamera {...{center,w,d,orbit,view,motion}} room={focus?.id}/>
@@ -461,10 +473,11 @@ export default function HomeScene(props) {
         lightsOn={controls.some(c=>c.type==='Light' && c.active)} />}
       {(split||outside?plans:[plan]).map(floor=>
         <group key={floor.levelId||'existing'} position={[0,floor.level && (split||outside)?(split?5.55:2.85):0,0]}>
-          <Storey {...props} plan={floor} controls={controls.filter(c=>c.level===floor.level)}
+          <Storey {...props} motion={motion} plan={floor} controls={controls.filter(c=>c.level===floor.level)}
             overlay={overlay} fullWalls={outside||props.fullWalls} showLabels={!outside&&props.showLabels}
             outside={outside} selectRoom={outside?()=>{}:props.selectRoom} />
         </group>)}
+      </>}
     </Canvas>
   </div>
 }

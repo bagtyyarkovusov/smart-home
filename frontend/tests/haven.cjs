@@ -14,7 +14,7 @@ async function test() {
   })
   const page = await browser.newPage({viewport:{width:1366,height:768}})
   const errors = []
-  page.setDefaultTimeout(15000)
+  page.setDefaultTimeout(30000)
   page.on('pageerror',e=>{errors.push(e.message);console.log(e.message.slice(0,250))})
   const btn = name=>page.getByRole('button',{name,exact:true})
   const shot = async name=>{
