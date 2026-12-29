@@ -15,6 +15,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from app.activity import event
 from app.auth import ORIGIN, account, install_sessions
 from app.climate import ClimateStrategy
+from app.comfort import ComfortBook, add_comfort_routes
 from app.control import (
     CommandService,
     InvalidCommandPlanError,
@@ -23,6 +24,7 @@ from app.control import (
 )
 from app.device import SimulatedDevice
 from app.device_config import DEVICE_ROOM, DEVICES
+from app.device_config import ROOMS as ROOM_KEYS
 from app.domain import CommandIntent
 from app.energy import add_energy_routes
 from app.guests import guest_snapshot, public_state
@@ -79,7 +81,8 @@ def create_app(
         timeout_seconds=resolved_timeout,
     )
     strategy = ManualCommandStrategy(commands)
-    climate = ClimateStrategy(store, strategy)
+    comfort = ComfortBook(store, ROOM_KEYS)
+    climate = ClimateStrategy(store, strategy, comfort_target=comfort.applied)
     scenes = SceneStrategy(store, strategy, climate)
 
     @asynccontextmanager
@@ -473,6 +476,7 @@ def create_app(
         device_snapshot,
         on_scene=run_household_scene,
     )
+    add_comfort_routes(application, comfort)
     add_home_routes(
         application,
         store,
