@@ -16,3 +16,9 @@ Use Instrument Sans for labels, controls, and dimensions. Use thin dividers betw
 On a blank plan, offer **Draw wall** at the point of use. Keep **Draw wall** and **Draw room** under **Draw**. In **Catalog**, use actual model thumbnails with visible names, search and category filters, and an action to clear empty results. Keep the coordinate form below the scrolling results. A tile click arms one plan placement and shows how to cancel. Enter or Space on a tile focuses its X coordinate. Keep an already linked floor lamp visible and unavailable for another placement. Keep the save status above the canvas so changes in feedback never move the plan during an edit. On save failure, explain that the draft is still present and show **Retry save** in the same row.
 
 Use the same desktop viewport for before and after review evidence. At 1366×768, verify that a new user can start a wall, browse and filter the catalog, place items with a pointer or keyboard, edit their position and rotation, save, and reopen the 2D and 3D views. The live integration adds confirmed device status and command feedback to the same workspace.
+
+## Haven dashboard and Week 15 acceptance
+
+Keep a compact dark header with five bilingual navigation entries, deep teal actions, and a pale neutral floor-plan surface. In the editor, use drawing blue for placement, selection and keyboard focus. In the dashboard use teal for selection, with readable text for connection and outcomes. Do not rely on color to distinguish a pending, rejected or timed-out action.
+
+Keep the 3D overview above the fold at 1366×768. Give it roughly two thirds of the content width with independently scrolling device cards alongside. Show focused-room labels on the 2D plan and keep the daylight tools collapsible. Climate values, charts, override expiry, and offline feedback belong together. The activity assistant must disclose a local rule provider when that is the active implementation.
