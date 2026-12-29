@@ -142,11 +142,11 @@ function drive(car, distance) {
 export function Garage({ garage, motion, onGarage }) {
   const groups = useMemo(shutter, [])
   const panels = useRef([]), car = useRef()
-  const opening = useRef(garage.open ? 2.65 : 0)
+  const opening = useRef((garage.position || 0)*2.65)
   const distance = useRef(garage.parked ? 0 : 28)
   useFrame((_, delta) => {
     const movingThrough = garage.parked ? distance.current > 0 : distance.current < 5.6
-    const target = garage.open || (motion && movingThrough) ? 2.65 : 0
+    const target = (motion && movingThrough) ? 2.65 : (garage.position || 0)*2.65
     opening.current = motion ? MathUtils.damp(opening.current, target, 5, delta) : target
     panels.current.forEach((panel, index) => {
       const [y,z,angle] = doorPosition(index, opening.current)

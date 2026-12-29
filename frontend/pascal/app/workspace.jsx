@@ -179,6 +179,8 @@ function DemoEditor() {
     setLocale(next === 'en' ? 'en' : 'zh-CN')
     setLanguage(next)
   }
+  const villa = useScene(scene=>Boolean(scene.nodes.level_upper && scene.nodes.level_demo?.metadata?.havenVersion===3))
+  const floor = useViewer(viewer=>viewer.selection.levelId)
   const wallMode = useViewer((viewer) => viewer.wallMode)
   const devices = useDevices()
   const lamp = devices.device(deviceId)
@@ -232,7 +234,7 @@ function DemoEditor() {
     if (loading || focused.current) return
     const frame = requestAnimationFrame(() => {
       const levels = Object.values(useScene.getState().nodes).filter((node) => node.type === 'level')
-      if (levels.length !== 1) return
+      if (!levels.length) return
       useEditor.getState().setPhase('building')
       selectDefaultBuildingAndLevel()
       focused.current = true
@@ -531,6 +533,14 @@ function DemoEditor() {
         <button disabled={loading || conflict} onClick={() => importInput.current.click()}>{t('导入户型')}</button>
         <input ref={importInput} type="file" hidden accept=".json,application/json" onChange={importLayout} />
         <button disabled={loading} onClick={downloadLayout}>{phrase('导出 JSON', 'Export JSON')}</button>
+        {villa && <select aria-label={phrase('当前楼层','Editing floor')} value={floor??'level_demo'}
+          onChange={event=>{
+            cancelPlacement()
+            useViewer.getState().setSelection({buildingId:'building_demo',levelId:event.target.value,zoneId:null,selectedIds:[]})
+          }}>
+          <option value="level_demo">{phrase('一楼','Ground floor')}</option>
+          <option value="level_upper">{phrase('二楼','Upper floor')}</option>
+        </select>}
         <label>{t('3D 墙体显示')} <select value={wallMode} onChange={(event) => useViewer.getState().setWallMode(event.target.value)}>
           <option value="up">{t('完整墙体')}</option>
           <option value="cutaway">{t('剖切')}</option>
@@ -583,10 +593,10 @@ function DemoEditor() {
           inspectorFooter={selectedDevice && <DeviceControls item={selectedDevice[0]} id={selectedDevice[1]}
             device={selectedDevice[2]} climate={selectedDevice[1] === acDeviceId} />}
           floorplanSceneSlot={<>
-            {boundItem && <DevicePlan item={boundItem} point={[boundItem.position[0], boundItem.position[2]]} states={lamp.states} />}
-            {boundCurtain && curtainWall?.type === 'wall' && <DevicePlan item={boundCurtain}
+            {boundItem && (!villa || boundItem.parentId===floor) && <DevicePlan item={boundItem} point={[boundItem.position[0], boundItem.position[2]]} states={lamp.states} />}
+            {boundCurtain && curtainWall?.type === 'wall' && (!villa || curtainWall.parentId===floor) && <DevicePlan item={boundCurtain}
               point={mountedPlanPosition(boundCurtain,curtainWall)} states={curtain.states} />}
-            {boundAc && acWall?.type === 'wall' && <DevicePlan item={boundAc} point={mountedPlanPosition(boundAc, acWall)}
+            {boundAc && acWall?.type === 'wall' && (!villa || acWall.parentId===floor) && <DevicePlan item={boundAc} point={mountedPlanPosition(boundAc, acWall)}
               states={ac.states} climate />}
           </>}
           viewerSceneSlot={<>

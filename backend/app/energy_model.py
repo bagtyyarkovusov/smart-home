@@ -37,6 +37,7 @@ class Settings(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
     hour: float = Field(12, ge=0, lt=24)
     speed: int = Field(1, ge=1, le=3600)
+    season: Literal["spring", "summer", "autumn", "winter"] = "summer"
     weather: Literal["clear", "cloudy", "rain", "overcast"] = "clear"
     orientation: Literal["south", "east", "west", "north"] = "south"
     peak: float = Field(6, ge=0, le=30)
@@ -112,16 +113,24 @@ def initial(now, watts):
 
 
 def solar(s, hour):
-    if not 6 < hour < 18:
+    # Educational day-length profile, independent of any real latitude.
+    hours, yield_factor = {
+        "spring": (12, 0.90),
+        "summer": (12, 1),
+        "autumn": (11, 0.80),
+        "winter": (9, 0.60),
+    }[s["season"]]
+    start = 12 - hours / 2
+    if not start < hour < start + hours:
         return 0.0
-    angle = (hour - 6) * pi / 12
+    angle = (hour - start) * pi / hours
     aspect = {
         "south": 1,
         "north": 0.45,
         "east": 0.72 + 0.28 * cos(angle),
         "west": 0.72 - 0.28 * cos(angle),
     }[s["orientation"]]
-    return s["peak"] * WEATHER[s["weather"]] * sin(angle) * aspect
+    return yield_factor * s["peak"] * WEATHER[s["weather"]] * sin(angle) * aspect
 
 
 def in_window(s, hour):

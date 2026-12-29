@@ -117,3 +117,18 @@ def test_demo_passwords_do_not_work_in_household_mode(tmp_path, monkeypatch):
                 ).status_code
                 == 401
             )
+
+
+def test_resident_cannot_simulate_or_read_the_system_log(tmp_path, monkeypatch):
+    monkeypatch.setenv("SMART_HOME_DEMO", "1")
+    with TestClient(create_app(tmp_path / "guards.db")) as client:
+        login = {"username": "resident", "password": "HavenHome@26"}
+        assert client.post("/api/session", json=login).is_success
+        assert client.get("/api/home").json()["activity"] == []
+        assert client.get("/api/devices/lamp-7/history").status_code == 403
+        assert client.post("/api/ai/logs/summary", json={}).status_code == 403
+        assert client.post("/api/climate/bath/shower").status_code == 403
+        assert (
+            client.put("/api/climate/bath", json={"offline": True}).status_code == 403
+        )
+        assert client.put("/api/climate/bath", json={"humidityTarget": 53}).is_success

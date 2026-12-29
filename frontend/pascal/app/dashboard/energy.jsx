@@ -175,7 +175,7 @@ export function EnergyPage({energy,language,admin,garage}) {
     eco:[t('Eco','节能'),t('EV capped at 3 kW. Battery serves the house only.','电动车限功率 3 kW，储能电池仅供住宅使用。')],
     solar:[t('Solar','光伏优先'),t('Charge the car only with surplus solar.','电动车仅使用光伏余电充电。')],
     'battery-saver':[t('Battery saver','电池保护'),t('Keep at least 60% in reserve when available.','可用时至少保留 60% 电量。')],
-    away:[t('Away','离家'),t('Pause EV charging until you return.','离家期间暂停电动车充电。')],
+    away:[t('Away','离家'),t('Run Away and pause EV charging until you switch modes.','执行离家场景，切换模式后恢复充电。')],
     backup:[t('Backup','备用电源'),t('Save all battery power for backup.','保留全部电池电量作为备用电源。')],
   }
   function select(key,title,choices,label=String,active=true) {
@@ -187,17 +187,18 @@ export function EnergyPage({energy,language,admin,garage}) {
     </select></label>
   }
   const toggle=(key,title)=><label>{title}<input type="checkbox" checked={d[key]} onChange={e=>act({[key]:e.target.checked})}/></label>
+  const seasons={summer:t('Summer','夏季'),spring:t('Spring','春季'),autumn:t('Autumn','秋季'),winter:t('Winter','冬季')}
   const weather={clear:t('Clear','晴'),cloudy:t('Cloudy','多云'),overcast:t('Overcast','阴'),rain:t('Rain','雨')}
   const orientation={south:t('South','南'),east:t('East','东'),west:t('West','西'),north:t('North','北')}
   const errors={
     offline:t('Connection lost. Retrying…','连接中断，正在重试…'),
-    arrival:t('Car parked. Home scene could not start.','已停车，回家场景启动失败。'),
+    arrival:t('Settings saved. The linked scene could not start.','已保存，关联场景启动失败。'),
     invalid_schedule:t('Choose different start and end times.','开始与结束时间不能相同。'),
     blocked:t('Check the motor and clear the path.','请检查电机并清除障碍物。'),
   }
   return <div className="energy">
     <div className="dash-hero">
-      <h1>{garage?t('Garage','车库'):t('Energy','能源')}</h1>
+
       <span><Zap size={16}/> {t('Simulation','模拟')} · {t('Day ','第')}{d.day}{t('','天')} · {clock(d.hour)} · {weather[d.weather]} · {d.speed}×</span>
     </div>
     {error && <p role="alert" className="dash-notice">{errors[error]||t('Action rejected. Check current settings.','操作未完成，请检查当前设置。')}</p>}
@@ -213,6 +214,7 @@ export function EnergyPage({energy,language,admin,garage}) {
             <div className="energy-pair">
               {select('hour',t('Time','时间'),hours,clock,admin)}
               {select('speed',t('Speed','速度'),[1,10,60,300,600,1800,3600],v=>v+'×',admin)}
+              {select('season',t('Solar season','光伏季节'),Object.keys(seasons),key=>seasons[key],admin)}
               {select('weather',t('Weather','天气'),Object.keys(weather),key=>weather[key],admin)}
               {select('orientation',t('Facing','朝向'),Object.keys(orientation),key=>orientation[key],admin)}
             </div>

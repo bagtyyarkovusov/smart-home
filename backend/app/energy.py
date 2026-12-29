@@ -20,7 +20,7 @@ from app.energy_model import (
 
 
 def add_energy_routes(
-    application: FastAPI, store, device_snapshot, on_arrival, *, clock=time.time
+    application: FastAPI, store, device_snapshot, on_scene, *, clock=time.time
 ):
     lock = Lock()
 
@@ -29,14 +29,18 @@ def add_energy_routes(
             watts = device_watts(device_snapshot)
             now = clock()
             state = store.policy("energy", initial(now, watts))
+            state.setdefault("season", "summer")
             advance(state, now)
             state["watts"] = watts
-            arrival = False
+            trigger = None
             entry = None
             if change:
                 patch = change.model_dump(exclude_unset=True)
                 try:
-                    arrival = apply(state, patch.copy())
+                    if apply(state, patch.copy()):
+                        trigger = "Home"
+                    elif patch.get("mode") == "away":
+                        trigger = "Away"
                 except ValueError as error:
                     raise HTTPException(409, str(error)) from error
                 garage = bool(
@@ -54,7 +58,7 @@ def add_energy_routes(
                     actor=actor,
                 )
             store.persist("energy", state, entry)
-            return view(state), arrival
+            return view(state), trigger
 
     @application.get("/api/energy")
     def read_energy():
@@ -70,10 +74,10 @@ def add_energy_routes(
             raise HTTPException(422, "invalid_change")
         if change.model_fields_set - RESIDENT and user["role"] != "admin":
             raise HTTPException(403, "admin_only")
-        data, arrival = await run_in_threadpool(update, change, user["username"])
-        if arrival:
+        data, trigger = await run_in_threadpool(update, change, user["username"])
+        if trigger:
             try:
-                data["arrival"] = on_arrival()["status"]
+                data["arrival"] = on_scene(trigger, user["username"])["status"]
             except (ValueError, KeyError, HTTPException):
                 data["arrival"] = "failed"
         return data

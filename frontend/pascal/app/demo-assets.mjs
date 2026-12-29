@@ -1,4 +1,6 @@
 export const demoAssets = [
+  ['demo-laundry', '洗烘套装', [1.33,.91,.74]],
+  ['demo-wardrobe', '衣柜', [1.81,2,.61]],
   ['demo-foliage', '绿萝盆栽', [.68, .94, .70]],
   ['demo-bed', '双人床', [1.68, 1.06, 2.18]],
   ['demo-kitchen', '厨房橱柜', [2.46, 1.16, .66]],

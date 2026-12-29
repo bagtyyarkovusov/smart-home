@@ -1,18 +1,17 @@
 # Smart Home Week 13 demo
 
-Pascal is the supported editor for the [room-and-lamp demo](https://github.com/bagtyyarkovusov/smart-home/issues/11). The demo uses one room, one wall and the simulated floor lamp `lamp-7`. The team still needs instructor approval for the editor change before presenting it. [ADR 0001](../../docs/adr/0001-pascal-week-13-demo.md) records the decision and Home3D fallback.
+Pascal is the supported editor for the [room-and-lamp demo](https://github.com/bagtyyarkovusov/smart-home/issues/11). The demo uses one room, one wall and the simulated floor lamp `lamp-7`. [ADR 0001](../../docs/adr/0001-pascal-week-13-demo.md) records the decision and Home3D fallback.
 
 ## Haven dashboard
 
 With both servers running, open [Haven](http://127.0.0.1:3160/dashboard) for the
-bilingual six-room showcase. Switch between 2D and 3D, select a room or device,
+bilingual two-storey showcase. Switch between 2D and 3D, select a room or device,
 and use the lighting slider or system time to demonstrate daylight. The editor
 is available from **Edit floor plan**.
 
 The Week 15 dashboard uses FastAPI and SQLite for all device capabilities, room
 presets, climate history, activity and layouts. Start it with `./start.sh` from
-the repository root. The manual instructions below are the unauthenticated
-Week 13 development fixture. See the [current walkthrough](../../docs/week15/06-manual.md).
+the repository root. The manual instructions below are legacy Week 13 development instructions. For the current sign-in use the repository startup script. See the [current walkthrough](../../docs/week15/06-manual.md).
 
 The original curtain mesh and illustrated tile are generated from boxes and
 pleated fabric strips by `node scripts/make-curtain.mjs`. A placed curtain
@@ -23,7 +22,7 @@ Select a room under the 3D model to inspect its furniture and filter devices.
 **Labels** shows room names in the overview and device controls in a room.
 Choose **Full walls** to see the front bedroom window and its curtain. Return
 with **Whole home**. In the editor, search **Catalog** in Chinese or English
-to place 14 pieces from the sample. Its two elevated prints are only available
+to place 16 pieces from the sample. Its two elevated prints are only available
 in saved or sample layouts. Existing layouts keep their positions
 and saved asset IDs. The new arrangement applies to the unsaved sample.
 
@@ -48,6 +47,7 @@ uv venv --python 3.12 "$demo_dir/venv"
 uv pip install --python "$demo_dir/venv/bin/python" -r backend/pyproject.toml --extra dev
 cd backend
 export SMART_HOME_DB_PATH="$demo_dir/success.sqlite3"
+export SMART_HOME_DEMO=1
 export SMART_HOME_SIMULATOR_MODE=success
 export SMART_HOME_SIMULATOR_DELAY_SECONDS=1.5
 export SMART_HOME_COMMAND_TIMEOUT_SECONDS=3
@@ -251,7 +251,7 @@ for each Poly Haven asset. Put those directories and the Kenney GLB (as
 `kenney-lamp.glb`) under the same source directory. From `frontend/pascal`,
 run `node scripts/pack-room-models.mjs <source-directory>` after `npm ci`.
 Pass `--interiors` after the source directory to pack only the dining chair
-and vine. Generate the other 14 sample GLBs with
+and vine. Generate the other 16 sample GLBs with
 `node scripts/make-dashboard-models.mjs`. Dimensions are in [demo-assets.mjs](app/demo-assets.mjs).
 The new 200 px catalog thumbnails were rendered from those GLBs with Three.js.
 The dashboard also bundles local CC0 diffuse maps from

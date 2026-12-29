@@ -1,3 +1,4 @@
+import {visiblePreset} from './automation.mjs'
 import { useState } from 'react'
 import { Clock3, Copy, Pencil, Play, Star, Undo2 } from 'lucide-react'
 import { request } from '../client.mjs'
@@ -74,7 +75,7 @@ export function PresetList({ scope, home, text, devices, refresh, runScene, edit
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const starred = scene => home.favorites.includes(scene.id)
-  const scenes = home.scenes.filter(s => s.room === scope && (admin || !s.actions.some(a => a.capability === 'occupied')))
+  const scenes = home.scenes.filter(s => s.room === scope && visiblePreset(s,admin))
     .sort((a, b) => Number(starred(b)) - Number(starred(a)))
   const current = scenes.find(s => s.id === selected) || scenes[0]
   async function execute(action, reload = true) {

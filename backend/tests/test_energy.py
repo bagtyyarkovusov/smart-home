@@ -50,7 +50,11 @@ def sim(tmp_path):
         return {"states": [{"capability": "power", "value": device == "heater"}]}
 
     add_energy_routes(
-        app, store, snapshot, lambda: {"status": "pending"}, clock=lambda: now
+        app,
+        store,
+        snapshot,
+        lambda name, owner: {"status": "pending"},
+        clock=lambda: now,
     )
     with TestClient(app) as client:
 
@@ -116,3 +120,11 @@ def test_clock_rolls_over_on_exact_midnight(sim):
     assert day["hour"] == 0
     assert day["hours"] == [0] * 24
     assert day["days"]["1"]["usage"] == pytest.approx(43.224)
+
+
+def test_season_and_clouds_reduce_solar_output(sim):
+    assert sim(hour=12, season="summer").json()["solarKW"] == 6
+    assert sim(season="winter").json()["solarKW"] == pytest.approx(3.6)
+    assert sim(weather="rain").json()["solarKW"] == pytest.approx(0.72)
+    assert sim(hour=7).json()["solarKW"] == 0
+    assert sim(season="any").status_code == 422

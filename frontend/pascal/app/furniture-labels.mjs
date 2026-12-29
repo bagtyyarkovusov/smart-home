@@ -9,6 +9,7 @@ const categories = {
 }
 
 const demoEnglish = {
+  'demo-laundry':'Washer and dryer', 'demo-wardrobe':'Wardrobe',
   'demo-foliage': 'Potted vine', 'demo-bed': 'Double bed', 'demo-kitchen': 'Kitchen counter', 'demo-media-console': 'TV console',
   'demo-sofa': 'Three-seat sofa', 'demo-desk': 'Desk', 'demo-bookcase': 'Bookcase',
   'demo-dining-table': 'Dining table', 'demo-chair': 'Chair', 'demo-sideboard': 'Sideboard',

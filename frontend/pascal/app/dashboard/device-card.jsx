@@ -56,12 +56,12 @@ export function DeviceCard({device:d,roomName,selected,history,send}) {
     <span className="dash-icon" data-on={d.active}><Icon size={20} aria-hidden="true"/></span>
     <div><strong>{name}</strong>
       <small>{roomName} · <b>{d.status}</b> {d.result && <span role="status" data-result={feedback.command.status}>{d.result}</span>}</small>
-      {d.latest && <button type="button" className="device-history" onClick={()=>history(id)} title={d.confirmed}
+      {history && d.latest && <button type="button" className="device-history" onClick={()=>history(id)} title={d.confirmed}
         aria-label={(en?'History · ':'历史记录 · ')+name}>
         <History size={13}/>{en?'Confirmed ':'已确认 '}{d.confirmed.slice(-8)}
       </button>}
     </div>
-    {toggle ? <button className="dash-switch" role="switch" aria-label={name} aria-checked={d.active}
+    {toggle && (toggle !== "occupied" || history) ? <button className="dash-switch" role="switch" aria-label={name} aria-checked={d.active}
       disabled={disabled} onClick={()=>send(id,toggle,!d.active)} /> : <span/>}
     {Object.keys(capabilities).filter(k=>k!==toggle && k in values).map(k => {
       const spec = capabilities[k]
