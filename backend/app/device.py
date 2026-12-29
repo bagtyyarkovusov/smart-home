@@ -4,10 +4,14 @@ from app.device_config import DEVICES
 from app.domain import CapabilityValue, CommandPlan
 
 
+class DeviceRejected(Exception):
+    """The device acknowledged the request but refused to apply it."""
+
+
 class SimulatedDevice:
     def __init__(self, mode: str = "success", delay_seconds: float = 0.0) -> None:
-        if mode not in {"success", "timeout"}:
-            raise ValueError("simulator mode must be 'success' or 'timeout'")
+        if mode not in {"success", "timeout", "reject"}:
+            raise ValueError("simulator mode must be success, timeout or reject")
         self.mode = mode
         self.delay_seconds = delay_seconds
 
@@ -19,4 +23,6 @@ class SimulatedDevice:
             await asyncio.Event().wait()
         if self.delay_seconds:
             await asyncio.sleep(self.delay_seconds)
+        if self.mode == "reject":
+            raise DeviceRejected
         return plan.value

@@ -4,7 +4,7 @@ import time
 from datetime import UTC, datetime
 
 from app.command_logging import CommandLog
-from app.device import SimulatedDevice
+from app.device import DeviceRejected, SimulatedDevice
 from app.device_config import DEVICES
 from app.domain import CapabilityValue, CommandAcceptance, CommandPlan, CommandRecord
 from app.persistence import SqliteStore
@@ -109,6 +109,9 @@ class CommandService:
                 self._dispatch(plan, command),
                 timeout=max(0.0, deadline_epoch - time.time()),
             )
+        except DeviceRejected:
+            await self._finish(command, deadline_epoch, rejected=True)
+            return
         except TimeoutError:
             pass
         else:
@@ -133,16 +136,19 @@ class CommandService:
         command: CommandRecord,
         deadline_epoch: float,
         confirmed_at: str | None = None,
+        rejected: bool = False,
     ) -> None:
         retry_delay = 0.01
         while True:
             remaining = deadline_epoch - time.time()
-            if confirmed_at is None and remaining > 0:
+            if not rejected and confirmed_at is None and remaining > 0:
                 await asyncio.sleep(remaining)
                 continue
 
             try:
-                if confirmed_at is not None:
+                if rejected:
+                    outcome = self.store.commit_rejected(command.request_id)
+                elif confirmed_at is not None:
                     outcome = self.store.commit_success(
                         command.request_id, confirmed_at
                     )

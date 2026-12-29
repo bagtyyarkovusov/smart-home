@@ -234,3 +234,21 @@ def test_seasonal_control_gap_and_stale_condition(tmp_path):
         }
         assert client.put("/api/scenes/Hot", json=scene).status_code == 200
         assert client.post("/api/scenes/Hot/run", json={}).json()["status"] == "skipped"
+
+
+def test_rejection_is_terminal_without_changing_state_and_replay_is_safe(tmp_path):
+    with (
+        TestClient(
+            create_app(tmp_path / "reject.db", simulator_mode="reject")
+        ) as client,
+        client.websocket_connect("/api/ws") as ws,
+    ):
+        original = ws.receive_json()["state"]
+        url = "/api/devices/lamp-7/commands"
+        body = {"requestId": "occupied", "capability": "power", "value": True}
+        assert client.post(url, json=body).status_code == 202
+        assert ws.receive_json()["type"] == "command.rejected"
+        assert client.post(url, json=body).json()["status"] == "rejected"
+        assert client.get("/api/devices/lamp-7/state").json() == original
+        events = client.get("/api/devices/lamp-7/history").json()
+        assert [entry["status"] for entry in events] == ["rejected"]

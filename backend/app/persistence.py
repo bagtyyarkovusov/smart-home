@@ -377,6 +377,14 @@ class SqliteStore:
             )
 
     def commit_timed_out(self, request_id: str) -> CommandOutcome | None:
+        return self._commit_failure(request_id, CommandStatus.TIMED_OUT)
+
+    def commit_rejected(self, request_id: str) -> CommandOutcome | None:
+        return self._commit_failure(request_id, CommandStatus.REJECTED)
+
+    def _commit_failure(
+        self, request_id: str, status: CommandStatus
+    ) -> CommandOutcome | None:
         with self._write_lock, self._connect(timeout=0) as connection:
             connection.execute("BEGIN IMMEDIATE")
             pending = self._get_pending_command(connection, request_id)
@@ -392,24 +400,24 @@ class SqliteStore:
                     WHERE request_id = ? AND status = ?
                     """,
                 (
-                    CommandStatus.TIMED_OUT.value,
+                    status.value,
                     request_id,
                     CommandStatus.PENDING.value,
                 ),
             )
-            self._record_command(connection, command, CommandStatus.TIMED_OUT)
-            timed_out = CommandRecord(
+            self._record_command(connection, command, status)
+            failed = CommandRecord(
                 request_id=command.request_id,
                 device_id=command.device_id,
                 capability=command.capability,
                 value=command.value,
-                status=CommandStatus.TIMED_OUT,
+                status=status,
             )
             return CommandOutcome(
                 {
-                    "type": "command.timed_out",
+                    "type": f"command.{status.value}",
                     "revision": revision,
-                    "command": timed_out.as_dict(),
+                    "command": failed.as_dict(),
                 }
             )
 
