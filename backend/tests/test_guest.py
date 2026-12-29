@@ -105,7 +105,7 @@ def test_revocation_closes_idle_sockets_and_stops_queued_scene_steps(
             "english": "Delayed light",
             "room": "living",
             "actions": [
-                {"deviceId": "lamp-7", "capability": "power", "value": True, "delay": 1}
+                {"deviceId": "lamp-7", "capability": "power", "value": True, "delay": 4}
             ],
         }
         assert client.put("/api/scenes/DelayedLight", json=scene).is_success
@@ -145,9 +145,15 @@ def test_revocation_closes_idle_sockets_and_stops_queued_scene_steps(
         client.cookies.set("haven", old)
         assert client.get("/api/home").status_code == 401
         assert client.post("/api/session", json=credentials).status_code == 401
-        sleep(1.2)
         client.cookies.clear()
         client.cookies.set("haven", admin_cookie)
+        for _ in range(30):
+            fresh = client.post("/api/scenes/Reading/run", json={"deviceIds": []})
+            if fresh.is_success:
+                break
+            sleep(0.02)
+        else:
+            pytest.fail("Revoked guest scene still blocks household scenes")
         assert client.get("/api/devices/lamp-7/state").json()["value"] is False
 
 

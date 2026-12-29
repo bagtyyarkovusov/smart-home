@@ -475,13 +475,14 @@ class SceneStrategy:
                 if action["status"] == "skipped":
                     continue
                 for _ in range(action["delay"] * 10):
-                    if action["status"] == "skipped":
+                    if action["status"] == "skipped" or (
+                        authorize is not None and not authorize()
+                    ):
                         break
                     await asyncio.sleep(0.1)
-                if action["status"] == "skipped":
-                    continue
                 if authorize is not None and not authorize():
-                    action["status"] = "rejected"
+                    break
+                if action["status"] == "skipped":
                     continue
                 device = action["deviceId"]
                 action["previous"] = self._value(device, action["capability"])
