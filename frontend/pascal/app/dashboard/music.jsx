@@ -36,7 +36,10 @@ export function Music({ language, visible, zone, setZone }) {
   }, [volume, muted])
   useEffect(() => () => { if (local) URL.revokeObjectURL(local.url) }, [local])
   useEffect(() => {
-    const pause = () => player.current?.pause()
+    const pause = () => {
+      player.current?.pause()
+      setPlaying(false)
+    }
     function preset(event) {
       const next = { Home:'morning', Evening:'evening', Sleep:'midnight', Movie:'evening' }[event.detail]
       if (event.detail === 'Away') pause()
@@ -56,6 +59,7 @@ export function Music({ language, visible, zone, setZone }) {
 
   function changeTrack(next) {
     player.current.pause()
+    setPlaying(false)
     setTrack(next)
     setError('')
   }
@@ -70,7 +74,11 @@ export function Music({ language, visible, zone, setZone }) {
 
   async function toggle() {
     const node = player.current
-    if (!node.paused) { node.pause(); return }
+    if (!node.paused) {
+      node.pause()
+      setPlaying(false)
+      return
+    }
     setError('')
     try { await node.play() }
     catch (err) { if (err.name !== 'AbortError') setError('playback') }
@@ -82,7 +90,7 @@ export function Music({ language, visible, zone, setZone }) {
       <small>{say('Plays on this browser','在当前浏览器播放')}</small>
     </header>
     <audio ref={player} src={source} preload={visible?'metadata':'none'}
-      onEmptied={()=>{setDuration(0);setPosition(0)}}
+      onEmptied={()=>{setPlaying(false);setDuration(0);setPosition(0)}}
       onLoadedMetadata={e=>setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
       onTimeUpdate={e=>setPosition(e.currentTarget.currentTime)}
       onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)}
