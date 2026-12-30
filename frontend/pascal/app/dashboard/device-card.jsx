@@ -46,7 +46,7 @@ export function describeDevice(device, live, record, language) {
     disabled:live.link !== 'connected' || !latest || pending}
 }
 
-export function DeviceCard({device:d,roomName,selected,history,send}) {
+export function DeviceCard({device:d,roomName,selected,history,send,readOnly=false}) {
   const { id,name,values,capabilities,feedback,disabled } = d
   const Icon = icons[id] ?? icons[d.type] ?? Plug
   const en = d.language === 'en'
@@ -61,10 +61,13 @@ export function DeviceCard({device:d,roomName,selected,history,send}) {
         <History size={13}/>{en?'Confirmed ':'已确认 '}{d.confirmed.slice(-8)}
       </button>}
     </div>
-    {toggle && (toggle !== "occupied" || history) ? <button className="dash-switch" role="switch" aria-label={name} aria-checked={d.active}
+    {!readOnly && toggle && (toggle !== "occupied" || history) ? <button className="dash-switch" role="switch" aria-label={name} aria-checked={d.active}
       disabled={disabled} onClick={()=>send(id,toggle,!d.active)} /> : <span/>}
     {Object.keys(capabilities).filter(k=>k!==toggle && k in values).map(k => {
       const spec = capabilities[k]
+      if (readOnly) return <div className="device-adjust" key={k}>{labels[k]||k}
+        <output>{labels[values[k]]||values[k]} {spec.unit}</output>
+      </div>
       const commit = value => send(id,k,value)
       return spec.choices ? <label key={k} className="device-adjust">{labels[k]||k}
         <select disabled={disabled} value={values[k]} onChange={e=>commit(e.target.value)}>

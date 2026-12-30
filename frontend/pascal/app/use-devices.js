@@ -97,9 +97,13 @@ export function useDevices() {
           for (const pending of inFlight.current.values()) void recover(pending)
         }
       }
-      socket.onclose = () => {
+      socket.onclose = event => {
         if (disposed) return
         setLink('disconnected')
+        if (event.code === 1008) {
+          window.dispatchEvent(new Event('haven-login'))
+          return
+        }
         reconnect = setTimeout(connect, 700)
       }
     }
@@ -134,10 +138,10 @@ export function useDevices() {
       })
       if (inFlight.current.get(deviceId) !== pending) return
       if (response.status >= 400 && response.status < 500) {
-        const { error } = await response.json()
+        const { error, detail } = await response.json()
         if (inFlight.current.get(deviceId) !== pending) return
         inFlight.current.delete(deviceId)
-        show(deviceId, { command: { requestId, status: 'rejected' }, error: error.message })
+        show(deviceId, { command: { requestId, status: 'rejected' }, error: error?.message || detail || 'Device command rejected.' })
         return
       }
       if (!response.ok) throw new Error('Command HTTP ' + response.status)

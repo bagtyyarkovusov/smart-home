@@ -3,6 +3,7 @@ from fastapi import FastAPI, HTTPException, Request
 from app.auth import account
 from app.climate import ClimateChange
 from app.device_config import DEVICE_ROOM, DEVICES
+from app.guests import guest_snapshot
 from app.insights import LogProvider, LogQuery, Operation
 from app.persistence import SqliteStore
 from app.presets import Favorite, Schedule
@@ -33,6 +34,37 @@ def add_home_routes(
     @application.get("/api/home")
     async def home(request: Request):
         user = account(request)
+        if grant := user.get("grant"):
+            layout = {}
+            for key in sorted(grant.devices):
+                layout.setdefault(DEVICE_ROOM[key], []).append(key)
+            return {
+                "layout": [
+                    {"room": room, "deviceIds": ids} for room, ids in layout.items()
+                ],
+                "devices": {
+                    key: dict(
+                        room=DEVICE_ROOM[key], **guest_snapshot(device_snapshot(key))
+                    )
+                    for key in sorted(grant.devices)
+                },
+                "scenes": [
+                    scene
+                    for scene in scenes.scenes.values()
+                    if grant.allows_scene(scene)
+                ],
+                "runs": [
+                    run for run in scenes.runs if run.get("owner") == grant.username
+                ],
+                "climate": {
+                    room: {
+                        key: climate.rooms[room][key]
+                        for key in ("temperature", "humidity", "offline")
+                    }
+                    for room in sorted(grant.rooms & climate.rooms.keys())
+                },
+                "activity": [],
+            }
         return {
             "devices": {
                 key: dict(room=DEVICE_ROOM[key], **device_snapshot(key))
@@ -44,9 +76,16 @@ def add_home_routes(
         }
 
     @application.get("/api/devices/{device_id}/history")
-    def device_history(device_id: str):
+    def device_history(device_id: str, request: Request):
         if device_id not in DEVICES:
             raise HTTPException(404, "Unknown device")
+        user = account(request)
+        if grant := user.get("grant"):
+            return [
+                entry
+                for entry in store.activity(device_id)
+                if entry.get("actor") == grant.username
+            ]
         return store.activity(device_id)
 
     def require_admin(request):
@@ -104,9 +143,27 @@ def add_home_routes(
 
     @application.post("/api/scenes/{scene_id}/run")
     async def run_scene(scene_id: str, settings: RunRequest, request: Request):
-        scene = visible_scene(request, scene_id)
+        user = account(request)
+        grant = user.get("grant")
+        active = None
+        if grant:
+            active = request.state.session_active
+            if not active():
+                raise HTTPException(401, "Sign in required")
+            scene = scenes.scenes.get(scene_id)
+            if not scene or not grant.allows_scene(scene):
+                raise HTTPException(404, "Unknown scene")
+            if (
+                settings.deviceIds is not None
+                and not set(settings.deviceIds) <= grant.devices
+            ):
+                raise HTTPException(403, "Guest action outside granted access")
+        else:
+            scene = visible_scene(request, scene_id)
         try:
-            return scenes.start(scene, settings.deviceIds, account(request)["username"])
+            return scenes.start(
+                scene, settings.deviceIds, user["username"], authorize=active
+            )
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
 
