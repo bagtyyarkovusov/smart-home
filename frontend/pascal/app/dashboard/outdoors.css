@@ -1,0 +1,67 @@
+.outdoors-page {
+  display:grid;
+  grid-template-columns:minmax(0, 1.9fr) minmax(18rem, 1fr);
+  align-items:start;
+  gap:16px;
+  color:#f3ede6;
+}
+.outdoors-page :is(.outdoors-preview,.outdoors-controls section) {
+  background:#19191c;
+  border:1px solid #3c3737;
+  border-radius:16px;
+}
+.outdoors-preview { overflow:hidden }
+.outdoors-preview header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:14px;
+}
+.outdoors-preview footer { padding:12px 14px }
+.outdoors-preview header p { margin-top:3px }
+.outdoors-canvas {
+  position:relative;
+  height:clamp(19rem, 49vh, 39rem);
+  background:#202027;
+}
+.outdoors-controls { display:grid; gap:10px }
+.outdoors-controls section { padding:13px }
+.outdoors-page h2 { font-weight:690; font-size:1rem }
+.outdoors-page p { color:#c1b8b5; font-size:.84rem; margin:8px 0 0 }
+.outdoors-page :is(button, select) {
+  background:#272526;
+  border:1px solid #554c4b;
+  color:#f3ede6;
+  border-radius:8px;
+  min-height:37px;
+  padding:7px 10px;
+  font-size:.85rem;
+}
+.outdoors-page button { display:inline-flex; align-items:center; gap:6px }
+.outdoors-page button:hover { border-color:#f5c9ad }
+.outdoors-page button[aria-pressed='true'] {
+  color:#ffdcc0;
+  border-color:#efb991;
+  background:#3b2d27;
+}
+.dashboard .outdoors-page :is(button, select):focus-visible { outline-color:#f5c9ad }
+.outdoors-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.outdoors-controls .outdoors-actions { margin-top:8px }
+.outdoors-actions output { color:#bac9dd; font-size:.88rem; font-variant-numeric:tabular-nums }
+.outdoors-readings { margin:9px 0; display:grid; gap:5px; font-size:.85rem }
+.outdoors-readings div { display:flex; gap:12px; justify-content:space-between }
+.outdoors-readings dt { display:flex; align-items:center; gap:6px; color:#c1b8b5 }
+.outdoors-readings dd { color:#bac9dd; font-variant-numeric:tabular-nums }
+@media (max-width:800px) {
+  .outdoors-page { grid-template-columns:minmax(0,1fr) }
+  .outdoors-canvas { height:clamp(17rem, 39vh, 25rem) }
+  .outdoors-page :is(button, select) { min-height:44px }
+}
+.dashboard .outdoors-page select {
+  color-scheme:dark;
+  background:#272526;
+  border-color:#554c4b;
+  color:#f3ede6;
+}
