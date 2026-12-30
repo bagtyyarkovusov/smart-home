@@ -119,7 +119,13 @@
 .room-marker strong {font-weight:700;color:var(--haven-accent)}
 .dashboard .home-nav .haven-brand {white-space:nowrap}
 .dashboard .dash-list .ha-preset summary {list-style-position:inside}
-.dashboard progress {accent-color:var(--haven-accent)}
+.dashboard progress {
+  appearance:none; border:0; border-radius:4px; overflow:hidden;
+  background:var(--haven-outline); color:var(--haven-accent);
+}
+.dashboard progress::-webkit-progress-bar { background:var(--haven-outline); }
+.dashboard progress::-webkit-progress-value { background:var(--haven-accent); }
+.dashboard progress::-moz-progress-bar { background:var(--haven-accent); }
 @media(max-width:680px){
  .dashboard .solar-chip {font-size:11px;padding:6px;left:8px;bottom:6px}
 }
