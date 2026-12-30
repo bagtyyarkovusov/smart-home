@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.device_config import DEVICE_ROOM
+from app.energy_insights import allocate_room_cost
 
 RATINGS = {
     "tv": 115,
@@ -196,6 +197,7 @@ def accumulate(s, dt):
     day["cost"] += cost
     day["savings"] += usage * s["price"] - cost
     s["hours"][int(s["hour"])] += usage
+    allocate_room_cost(day, s["watts"], p["evKW"], cost, usage * s["price"] - cost)
     for device, watts in (s["watts"] | {"ev": p["evKW"] * 1000}).items():
         if watts:
             for group, key in (

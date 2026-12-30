@@ -1,0 +1,22 @@
+.energy-insights {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));
+  gap:14px; margin-block:16px;
+}
+.energy-insights h2,.insight-actions,.insight-time { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.energy-insights h2 svg { color:var(--haven-accent); }
+.insight-body { padding:14px 17px; }
+.insight-body p,.insight-metrics dt { color:var(--haven-muted,#535f7a); font-size:13px; }
+.insight-body li { list-style:none; margin:0 0 12px; }
+.insight-body p+p { margin-top:6px; }
+.insight-metrics { display:flex; flex-wrap:wrap; gap:10px 18px; margin:0 0 6px; }
+.insight-metrics div { min-width:96px; }
+.insight-metrics dd { font-weight:700; font-variant-numeric:tabular-nums; }
+.insight-table { overflow-x:auto; margin:8px 0; }
+.insight-table table { text-align:start; width:100%; min-width:350px; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.insight-table :is(td,th) { border-block-end:1px solid var(--haven-outline); padding:5px; text-align:start; }
+.insight-actions,.insight-time { margin-block:10px; }
+.insight-time input { flex:1; min-width:125px; }
+.insight-time output { font-variant-numeric:tabular-nums; }
+
+.replay-house { height:clamp(220px,35vh,350px); overflow:hidden; border-radius:10px; }
+.energy-insights > section:has(.replay-house) { grid-column:1/-1; }

@@ -135,3 +135,11 @@
 @media(max-width:570px) {
   .home-heading { width:100%; }
 }
+
+.dashboard .dash-list .ha-compact { padding:10px 14px; margin:0; border-bottom:1px solid var(--haven-outline); }
+@media(min-width:1151px) {
+  .home-nav nav button { padding-inline:6px; font-size:13px; }
+  .home-nav nav { gap:1px; }
+  @media(max-width:1410px) { .home-nav nav button svg { display:none; } }
+  .home-nav nav { scrollbar-width:thin; }
+}

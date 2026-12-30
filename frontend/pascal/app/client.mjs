@@ -1,10 +1,19 @@
 export const api = process.env.NEXT_PUBLIC_SMART_HOME_API || 'http://127.0.0.1:8160'
 
+// A delayed save can fail after the same administrator has signed back in.
+let sessionVersion = 0
+
 export async function apiFetch(url, options = {}) {
+  const version = sessionVersion
   const response = await fetch(url, {
     cache: 'no-store', credentials: 'include', signal: AbortSignal.timeout(10000), ...options,
   })
-  if (response.status === 401) window.dispatchEvent(new Event('haven-login'))
+  if (response.ok && url === api + '/api/session' && ['POST','DELETE'].includes(options.method)) {
+    sessionVersion += 1
+  }
+  if (response.status === 401 && version === sessionVersion) {
+    window.dispatchEvent(new Event('haven-login'))
+  }
   return response
 }
 

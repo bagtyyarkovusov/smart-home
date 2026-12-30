@@ -4,6 +4,7 @@ import {request} from '../client.mjs'
 import {localizedName} from '../language.mjs'
 import {devices, rooms} from './model.mjs'
 import './energy.css'
+import {EnergyInsights} from './energy-insights'
 
 export function useEnergy() {
   const [data,setData] = useState(null)
@@ -68,11 +69,19 @@ function Flow({d,t}) {
 function Usage({d,t,language}) {
   const [days,setDays]=useState(1)
   const [group,setGroup]=useState('rooms')
+  const yesterday=d.days[d.day-1]?.roomCost
   const history=Array.from({length:days},(_,i)=>d.days[d.day-days+1+i])
   const total=key=>history.reduce((sum,entry)=>sum+(entry?.[key]||0),0)
   const breakdown={}
+  const roomCost={}
   for (const entry of history) {
+    for (const [id,total] of Object.entries(entry?.roomCost||{})) {
+      roomCost[id]=(roomCost[id]||0)+total.cost
+    }
     for (const [id,n] of Object.entries(entry?.[group]||{})) breakdown[id]=(breakdown[id]||0)+n
+  }
+  if (days===1 && group==='rooms' && yesterday) {
+    for (const id of Object.keys(yesterday)) breakdown[id] ??= 0
   }
   const values=days===1 ? d.hours : history.map(x=>x?.usage||0)
   const max=Math.max(...values,.00001)
@@ -112,11 +121,14 @@ function Usage({d,t,language}) {
           <button key={id} aria-pressed={group===id} onClick={()=>setGroup(id)}>{title}</button>)}</div>
         {!total('usage') && <p>{t('Waiting for the first reading…','等待首次读数…')}</p>}
         {Object.entries(breakdown).sort((a,b)=>b[1]-a[1]).map(([id,n])=>
-          <div key={id} className="energy-line"><span>{name(id)}</span><strong>{unit(n)} kWh</strong>
-          <progress max={total('usage')} value={n}/></div>)}
+          <div key={id} className="energy-line"><span>{name(id)}</span><strong>{unit(n)} kWh{group==='rooms' && id in roomCost && ' · ¥'+unit(roomCost[id])}</strong>
+          {days===1 && group==='rooms' && yesterday?.[id] && <small>
+            {t('Yesterday','昨日')} ¥{unit(yesterday[id].cost)}
+          </small>}
+          <progress max={total('usage')||1} value={n}/></div>)}
       </div>
     </div>
-    <footer>{t('Savings compare the same load at grid prices. Export earns no credit.','按相同负载全部购电计算节省费用，不计上网收益。')} · ¥{d.price.toFixed(2)}/kWh</footer>
+    <footer>{t('Savings compare the same load at grid prices. Export earns no credit. Room cost allocates grid imports by each room’s share of the load.','按相同负载全部购电计算节省费用，不计上网收益。房间成本按用电占比分摊购电费用。')} · ¥{d.price.toFixed(2)}/kWh</footer>
   </section>
 }
 
@@ -187,7 +199,7 @@ function Garage({d,t,admin,act,select,toggle,preview}) {
   </>
 }
 
-export function EnergyPage({energy,language,admin,garage,preview}) {
+export function EnergyPage({energy,language,admin,garage,preview,renderReplay}) {
   const t=(en,zh)=>language==='en'?en:zh
   const {data:d,act,busy,error}=energy
   if (!d) return <p role="status">{error ? t('Cannot load simulation. Retrying…','无法加载模拟，正在重试…') : t('Loading simulation…','正在加载模拟…')}</p>
@@ -254,6 +266,7 @@ export function EnergyPage({energy,language,admin,garage,preview}) {
         </section>
       </>}
     </fieldset>
+    {!garage && <EnergyInsights data={d} {...{t,renderReplay}}/>}
     {!garage && <Usage {...{d,t,language}}/>}
   </div>
 }

@@ -482,7 +482,7 @@ class SceneBoundary extends Component {
 }
 
 export default function HomeScene(props) {
-  const {plan,plans,room,view,hour,energy,outdoor,onGarage,controls,t,language}=props
+  const {plan,plans,room,view,hour,energy,outdoor,onGarage,controls,t,language,demoFrame}=props
   // Software rasterizers can stall even the surrounding HTML controls when
   // continuously shading two furnished floors. Draw only on changes there.
   const [software,setSoftware]=useState(null)
@@ -516,15 +516,15 @@ export default function HomeScene(props) {
       </mesh>
       {outside && <Estate hour={hour} motion={motion} onGarage={onGarage}
         garage={energy?.garage || {open:false,parked:true}} solarKW={lightAt(hour).sun>0 ? energy?.solarKW||0 : 0}
-        lightsOn={controls.some(c=>c.type==='Light' && c.active)} />}
-      {view==='exterior' && <ExteriorMarkers {...{plans,controls,overlay}} selectedRoom={room}
+        lightsOn={demoFrame?!!demoFrame.room:controls.some(c=>c.type==='Light' && c.active)} />}
+      {!demoFrame && view==='exterior' && <ExteriorMarkers {...{plans,controls,overlay}} selectedRoom={room}
         selectRoom={props.selectRoom} language={props.language}/>}
       {outside && outdoor && <OutdoorScene {...{outdoor,motion}}/>}
       {(split||outside?plans:[plan]).map(floor=>
         <group key={floor.levelId||'existing'} position={[0,floor.level && (split||outside)?(split?5.55:balcony.elevation):0,0]}>
           <Storey {...props} motion={motion} plan={floor} controls={controls.filter(c=>c.level===floor.level)}
             overlay={overlay} fullWalls={outside||props.fullWalls} showLabels={!outside&&props.showLabels}
-            outside={outside} selectRoom={closeUp?undefined:props.selectRoom} />
+            outside={outside} selectRoom={closeUp||demoFrame?undefined:props.selectRoom} />
           {plan.sample && props.onAudioZone && <Speakers floor={floor} ids={props.speakerRooms} open={props.onAudioZone}/> }
         </group>)}
       </>}
