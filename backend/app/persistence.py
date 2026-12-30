@@ -15,6 +15,7 @@ from app.domain import (
     CommandStatus,
     DeviceState,
 )
+from app.guests import GUEST_PREFIX
 
 
 class LayoutConflict(Exception):
@@ -237,8 +238,8 @@ class SqliteStore:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 """
-                    SELECT request_id, device_id, capability, value_json, status
-                    FROM commands
+                    SELECT commands.*, command_actors.username
+                    FROM commands LEFT JOIN command_actors USING (request_id)
                     WHERE request_id = ?
                     """,
                 (request_id,),
@@ -246,7 +247,11 @@ class SqliteStore:
             if row is not None:
                 existing = self._command_from_row(row)
                 if (
-                    existing.device_id != device_id
+                    (
+                        actor.get().startswith(GUEST_PREFIX)
+                        and row["username"] != actor.get()
+                    )
+                    or existing.device_id != device_id
                     or existing.capability != capability
                     or type(existing.value) is not type(value)
                     or existing.value != value
@@ -287,6 +292,13 @@ class SqliteStore:
                 created=True,
                 deadline_epoch=deadline_epoch,
             )
+
+    def command_actor(self, request_id: str) -> str | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT username FROM command_actors WHERE request_id=?", (request_id,)
+            ).fetchone()
+            return row[0] if row else None
 
     def get_command(self, request_id: str) -> CommandRecord | None:
         with self._connect() as connection:

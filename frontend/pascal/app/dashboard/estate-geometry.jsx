@@ -9,7 +9,7 @@ export function parts() {
     return (color, x, y, z, width, height, depth, rx = 0, ry = 0, rz = 0) =>
       groups[type].push({ color, x, y, z, width, height, depth, rx, ry, rz })
   }
-  return { groups, box: shape('solid'), pane: shape('glass'), bulb: shape('lighting'),
+  return { groups, box: shape('solid'), pane: shape('glass'), metal: shape('metal'), bulb: shape('lighting'),
     leaf: shape('foliage'), post: shape('round'), shade: shape('shade'), rail: shape('rail'), spill: shape('spill') }
 }
 
@@ -34,10 +34,10 @@ function Batch({ type, pieces, night, lightsOn }) {
     {type === 'foliage' ? <icosahedronGeometry args={[.5, 0]} /> :
       type === 'round' || type === 'shade' || type === 'spill' ? <cylinderGeometry args={[.47,.5,1,14]} /> : <boxGeometry />}
     {translucent ? <meshStandardMaterial roughness={.15} transparent depthWrite={false}
-      opacity={.18 + night * .13} emissive="#ff902c" emissiveIntensity={lightsOn && type === 'glass' ? night * .94 : 0} /> :
+      opacity={type === 'rail' ? .22 : .16 + night * .10} emissive="#ff902c" emissiveIntensity={lightsOn && type === 'glass' ? night * .94 : 0} /> :
       type === 'spill' ? <meshBasicMaterial transparent opacity={night * .08} depthWrite={false} /> :
       type === 'shade' ? <meshBasicMaterial transparent opacity={.23} depthWrite={false} /> :
-      <meshStandardMaterial roughness={.78} emissive="#ffb453" emissiveIntensity={type === 'lighting' ? night * 2 : 0} />}
+      <meshStandardMaterial roughness={type === 'metal' ? .32 : .78} metalness={type === 'metal' ? .36 : 0} emissive="#ffb453" emissiveIntensity={type === 'lighting' ? night * 2 : 0} />}
   </instancedMesh>
 }
 

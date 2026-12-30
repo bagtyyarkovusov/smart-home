@@ -1,6 +1,7 @@
 // Device revisions and stream revisions differ when a command times out.
 export function projectFrame(current, frame) {
   const snapshot = frame.type === 'snapshot'
+  if (snapshot && frame.scoped) current = { states: {}, streamRevision: -1 }
   if (!snapshot && frame.revision <= current.streamRevision) return current
   const reports = snapshot
     ? [...Object.values(frame.devices ?? {}).flatMap(({ states }) => states), frame.state]

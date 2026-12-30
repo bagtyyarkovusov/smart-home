@@ -18,6 +18,7 @@ export const curtainDevices = [
   { id: 'shade-study', room: 'study', name: '书房窗帘', english: 'Study curtains', opening: 65, color: '#819f96' },
   { id: 'shade-bath', room: 'bath', name: '卫生间防水卷帘', english: 'Bathroom privacy blind', opening: 25, color: '#c1d0d0', roller: true },
   { id: 'shade', room: 'bedroom', name: '主卧窗帘', english: 'Main bedroom curtains', opening: 35, color: '#bb846c' },
+  { id: 'shade-balcony', room: 'balcony', name: '阳台遮阳篷', english: 'Balcony awning', opening: 75, color: '#a37864', roller: true },
   { id: 'shade-guest', room: 'guest', name: '次卧窗帘', english: 'Second bedroom curtains', opening: 55, color: '#a4a2b8' },
 ].map((device) => ({ ...device, type: 'Curtains' }))
 
@@ -44,6 +45,7 @@ export const devices = [
   { id: 'router', room: 'study', name: 'Wi-Fi 路由器', english: 'Wi-Fi router', type: 'Router', on: true },
   ...curtainDevices,
   { id: 'bed-light', room: 'bedroom', name: '主卧床头灯', english: 'Main bedside lamp', type: 'Light', on: false },
+  { id: 'balcony-light', room: 'balcony', name: '阳台壁灯', english: 'Balcony sconces', type: 'Light', on: false },
   { id: 'guest-light', room: 'guest', name: '次卧灯', english: 'Second bedroom light', type: 'Light', on: false },
   { id: 'bath-light', room: 'bath', name: '卫生间灯', english: 'Bathroom light', type: 'Light', on: false },
 ]

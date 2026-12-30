@@ -1,5 +1,5 @@
 import { validateBuildJson } from '@pascal-app/core'
-import { isVilla, storeys } from './dashboard/villa.mjs'
+import { isVilla, storeys, upgradeBalconyAccess } from './dashboard/villa.mjs'
 import { rooms, devices } from './dashboard/model.mjs'
 import { furnitureAssets } from './furniture-catalog.mjs'
 import { furnitureName, furnitureCategory } from './furniture-labels.mjs'
@@ -80,5 +80,5 @@ export function readLayout(text) {
   }
   const result = validateBuildJson(scene)
   requireValid(result.ok && result.schemaIssueCount === 0 && !Object.keys(result.stats.unknownTypes).length)
-  return { scene: result.parsed, bindings }
+  return { scene: upgradeBalconyAccess(result.parsed), bindings }
 }

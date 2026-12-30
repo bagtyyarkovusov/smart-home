@@ -3,6 +3,7 @@ import {
   Bath, BedDouble, BedSingle, BookOpen, Bot, CookingPot, House, Sofa,
 } from 'lucide-react'
 import { request } from '../client.mjs'
+import Comfort from './comfort'
 import { copy, livingSpaces, rounded, unit } from './automation-copy.mjs'
 import { PresetList, RestoreSettings } from './presets.jsx'
 import { filterEvents, historySeries, roomActions } from './automation.mjs'
@@ -159,7 +160,7 @@ function Scenes(props) {
   </>
 }
 
-function Trend({ series, title, text, format = rounded, color = '#087768', steps = false }) {
+function Trend({ series, title, text, format = rounded, color = 'var(--haven-accent)', steps = false }) {
   const uid = useId()
   const first = series.at(0)
   const last = series.at(-1)
@@ -231,12 +232,12 @@ function ClimateRoom({ admin, home, scope, refresh, live, devices, text, send })
     {error && <p role="alert">{error}</p>}
     <div className="ha-trends">
       {['temperature', 'humidity'].map((key) => <Trend key={key} title={label(key)} text={text} format={(n) => value(key, n)}
-        color={key === 'humidity' ? '#2457b8' : '#087768'}
+        color={key === 'humidity' ? 'var(--haven-ice)' : 'var(--haven-accent)'}
         series={state.history.map((sample) => ({ time: sample.time, value: sample[key] }))} />)}
     </div>
     <div className="ha-strip">
       <div className="ha-bar">
-        <b>{t('目标', 'Target')} · {rounded(state.target)} °C / {rounded(state.humidityTarget)}%</b>
+        <b>{t('目标', 'Target')} · {rounded(state.target)} °C / {rounded(state.effectiveHumidityTarget ?? state.humidityTarget)}%</b>
         <span>{state.offline ? label('offline') : t('更新于 ', 'Updated ') + time(state.updatedAt)}</span>
       </div>
       <p>{en ? state.reasonEn : state.reason}</p>
@@ -308,7 +309,10 @@ function Climate(props) {
         </button>
       })}
     </section>
-    <ClimateRoom key={scope} {...props} scope={scope} />
+    <div>
+      <ClimateRoom key={scope} {...props} scope={scope} />
+      <Comfort key={'comfort-' + scope} scope={scope} text={text} />
+    </div>
   </div>
 }
 
