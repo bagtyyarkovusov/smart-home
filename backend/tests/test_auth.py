@@ -1,3 +1,5 @@
+from time import sleep
+
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -132,3 +134,38 @@ def test_resident_cannot_simulate_or_read_the_system_log(tmp_path, monkeypatch):
             client.put("/api/climate/bath", json={"offline": True}).status_code == 403
         )
         assert client.put("/api/climate/bath", json={"humidityTarget": 53}).is_success
+
+
+def test_activity_attributes_resident_commands_after_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("SMART_HOME_PASSWORD", "test-only-password")
+    monkeypatch.setenv("SMART_HOME_SIMULATOR_DELAY_SECONDS", "1")
+    db = tmp_path / "attribution.db"
+    login = "/api/session"
+    owner = {"password": "test-only-password"}
+    resident = {"username": "lin", "password": "night-lamp-42"}
+    with TestClient(create_app(db, command_timeout_seconds=0.3)) as client:
+        assert client.post(login, json=owner).is_success
+        assert client.post("/api/users", json=resident).is_success
+        assert client.post(login, json=resident).is_success
+        assert (
+            client.post(
+                "/api/devices/lamp-7/commands",
+                json={"requestId": "from-lin", "capability": "power", "value": True},
+            ).status_code
+            == 202
+        )
+        assert client.get("/api/home").json()["activity"] == []
+
+    with TestClient(create_app(db)) as client:
+        assert client.post(login, json=owner).is_success
+        for _ in range(50):
+            events = client.get("/api/devices/lamp-7/history").json()
+            if entry := next(
+                (e for e in events if e.get("requestId") == "from-lin"), None
+            ):
+                assert entry["actor"] == "lin"
+                assert entry["status"] == "timed_out"
+                break
+            sleep(0.02)
+        else:
+            pytest.fail("Pending command did not settle after restart")
