@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.activity import event, timestamp
+from app.activity import actor, event, timestamp
 from app.auth import account_enabled
 from app.device_config import DEVICE_ROOM, DEVICES, ROOMS
 from app.domain import CapabilityValue, CommandIntent
@@ -339,6 +339,7 @@ class SceneStrategy:
                 "个人场景" if personal else f"场景 · {run['name']}",
                 "Personal scene" if personal else f"Scene · {run['english']}",
                 runId=run["id"],
+                actor=run.get("owner") or "system",
             ),
         )
 
@@ -516,7 +517,11 @@ class SceneStrategy:
                     action["requestId"], action["capability"], action["value"]
                 )
                 try:
-                    self.manual.submit(device, intent)
+                    actor_token = actor.set(run.get("owner") or "system")
+                    try:
+                        self.manual.submit(device, intent)
+                    finally:
+                        actor.reset(actor_token)
                 except ValueError:
                     action["status"] = "rejected"
                     continue
