@@ -91,7 +91,7 @@
 .ha-status:is([data-status="timed_out"], [data-status="rejected"], [data-status="failed"], [data-status="offline"]) { color: var(--haven-danger); }
 .ha-status:is([data-status="partial"], [data-status="waiting"], [data-status="pending"], [data-status="skipped"]) { color: var(--haven-warning); }
 .ha-strip { background: var(--haven-surface); border-radius: 10px; margin-block: 14px; padding: 13px 16px; }
-.ha-strip p { margin: 4px 0 0; white-space: pre-wrap; color: var(--haven-raised); }
+.ha-strip p { margin: 4px 0 0; white-space: pre-wrap; color: var(--haven-ink); }
 .ha-strip progress { display: block; height: 8px; width: 100%; margin-top: 10px; accent-color: var(--ha-accent); }
 .haven-auto .ha-climate button.ha-room {
   display: grid;

@@ -8,7 +8,7 @@ export async function apiFetch(url, options = {}) {
   const response = await fetch(url, {
     cache: 'no-store', credentials: 'include', signal: AbortSignal.timeout(10000), ...options,
   })
-  if (response.ok && url === api + '/api/session' && ['POST','DELETE'].includes(options.method)) {
+  if (response.ok && url === api + '/api/session') {
     sessionVersion += 1
   }
   if (response.status === 401 && version === sessionVersion) {

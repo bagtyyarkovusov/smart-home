@@ -16,6 +16,7 @@ import { readLayout } from './editor-inventory.mjs'
 import { upgradeBalconyAccess } from './dashboard/villa.mjs'
 import { apiFetch } from './client.mjs'
 import { api, useDevices } from './use-devices'
+import { useAccount } from './session'
 
 const endpoint = `${api}/api/layouts/${layoutId}/pascal`
 const furnitureDragType = 'application/x-smart-home-furniture'
@@ -184,7 +185,8 @@ function DemoEditor() {
   const villa = useScene(scene=>Boolean(scene.nodes.level_upper && scene.nodes.level_demo?.metadata?.havenVersion===3))
   const floor = useViewer(viewer=>viewer.selection.levelId)
   const wallMode = useViewer((viewer) => viewer.wallMode)
-  const devices = useDevices()
+  const {authenticated} = useAccount()
+  const devices = useDevices(authenticated)
   const lamp = devices.device(deviceId)
   const ac = devices.device(acDeviceId)
   const curtain = devices.device(curtainId)
