@@ -91,7 +91,7 @@ def recommendations(room, data, values):
     """1 °C gap between starting and stopping, depending on confirmed power."""
     wants = {}
     target = data["target"]
-    humidity_target = data["humidityTarget"]
+    humidity_target = data.get("effectiveHumidityTarget", data["humidityTarget"])
     temperature = data["temperature"]
     humidity = data["humidity"]
 
@@ -127,7 +127,8 @@ def recommendations(room, data, values):
 
 
 class ClimateStrategy:
-    def __init__(self, store, manual):
+    def __init__(self, store, manual, *, comfort_target=None):
+        self.comfort_target = comfort_target
         self.store = store
         self.manual = manual
         self.rooms = store.policy("climate", {key: initial() for key in ROOMS})
@@ -204,7 +205,15 @@ class ClimateStrategy:
 
     def _evaluate(self, room, tick=False):
         data = self.rooms[room]
-        data["target"] = seasonal_target(data["season"], data["outdoor"])
+        agreed = self.comfort_target(room) if self.comfort_target else None
+        data["target"] = (
+            agreed["temperature"]
+            if agreed
+            else seasonal_target(data["season"], data["outdoor"])
+        )
+        data["effectiveHumidityTarget"] = (
+            agreed["humidity"] if agreed else data["humidityTarget"]
+        )
         if data["overrideUntil"] and datetime.fromisoformat(
             data["overrideUntil"]
         ) <= datetime.now(UTC):
@@ -239,7 +248,9 @@ class ClimateStrategy:
             zh, en = "优先自然通风", "Prefer natural ventilation"
         else:
             zh, en = "根据季节及室外温度调控", "Seasonal and outdoor adjustment"
-        targets = f"{data['target']} °C · {data['humidityTarget']}%"
+        if agreed:
+            zh, en = "住户共同舒适目标", "Shared comfort targets"
+        targets = f"{data['target']} °C · {data['effectiveHumidityTarget']}%"
         data.update(reason=f"{zh} · {targets}", reasonEn=f"{en} · {targets}")
         for device, desired in recommendations(room, data, values).items():
             for key, value in desired.items():
