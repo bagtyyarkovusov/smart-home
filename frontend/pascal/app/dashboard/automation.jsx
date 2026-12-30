@@ -3,6 +3,7 @@ import {
   Bath, BedDouble, BedSingle, BookOpen, Bot, CookingPot, House, Sofa,
 } from 'lucide-react'
 import { request } from '../client.mjs'
+import Comfort from './comfort'
 import { copy, livingSpaces, rounded, unit } from './automation-copy.mjs'
 import { PresetList, RestoreSettings } from './presets.jsx'
 import { filterEvents, historySeries, roomActions } from './automation.mjs'
@@ -236,7 +237,7 @@ function ClimateRoom({ admin, home, scope, refresh, live, devices, text, send })
     </div>
     <div className="ha-strip">
       <div className="ha-bar">
-        <b>{t('目标', 'Target')} · {rounded(state.target)} °C / {rounded(state.humidityTarget)}%</b>
+        <b>{t('目标', 'Target')} · {rounded(state.target)} °C / {rounded(state.effectiveHumidityTarget ?? state.humidityTarget)}%</b>
         <span>{state.offline ? label('offline') : t('更新于 ', 'Updated ') + time(state.updatedAt)}</span>
       </div>
       <p>{en ? state.reasonEn : state.reason}</p>
@@ -308,7 +309,10 @@ function Climate(props) {
         </button>
       })}
     </section>
-    <ClimateRoom key={scope} {...props} scope={scope} />
+    <div>
+      <ClimateRoom key={scope} {...props} scope={scope} />
+      <Comfort key={'comfort-' + scope} scope={scope} text={text} />
+    </div>
   </div>
 }
 
