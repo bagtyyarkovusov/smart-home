@@ -25,7 +25,7 @@ export function filterEvents(events, { day, room, device, type, search }) {
   return events.filter((e) =>
     (!room || room === e.room) && (!device || device === e.deviceId) &&
     (!type || type === e.type) && (!day || localDay(e.time) === day) &&
-    (!needle || [e.message, e.english, e.status, e.deviceId, e.requestId]
+    (!needle || [e.actor, e.message, e.english, e.status, e.deviceId, e.requestId]
       .some((field) => field?.toLowerCase().includes(needle))),
   )
 }
