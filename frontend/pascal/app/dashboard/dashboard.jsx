@@ -9,10 +9,11 @@ import { apiFetch, request } from '../client.mjs'
 import { HavenBrand, HavenLanguage } from '../haven-brand'
 import { copy } from './copy.mjs'
 import { languageKey, localizedName, savedLanguage, setDocumentLanguage } from '../language.mjs'
-import { FurnitureSymbol, PlanDevice, PlanFinishes, PlanLight, PlanWall } from './plan-art'
+import { FurnitureSymbol, PlanBalcony, PlanDevice, PlanFinishes, PlanLight, PlanWall } from './plan-art'
 import { furnitureName } from '../furniture-labels.mjs'
 import { api, useDevices } from '../use-devices'
 import { deviceId } from '../scene.mjs'
+import { balcony } from './balcony.mjs'
 import { lightAt, rooms } from './model.mjs'
 import {useAccount} from '../session'
 import {EnergyPage, useEnergy} from './energy'
@@ -55,11 +56,13 @@ function Plan(props) {
     </g>}
     {plan.rooms.map((r) => <g key={r.id} role="button" tabIndex="0" aria-label={localizedName(r, language)}
       onClick={() => selectRoom(r.id)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectRoom(r.id) } }}>
-      <rect x={r.x} y={r.z} width={r.w} height={r.d} fill={metrics[r.id]?.color || (['kitchen', 'bath'].includes(r.id) ? 'url(#plan-tile)' : 'url(#plan-wood)')} />
+      <rect x={r.x} y={r.z} width={r.w} height={r.d} fill={metrics[r.id]?.color || (['kitchen', 'bath', balcony.id].includes(r.id) ? 'url(#plan-tile)' : 'url(#plan-wood)')} />
       {r.id === room && <rect x={r.x + .075} y={r.z + .075} width={Math.max(0, r.w - .15)} height={Math.max(0, r.d - .15)} fill="#efb991" fillOpacity=".24" stroke="#8c5534" strokeWidth=".03" />}
 
     </g>)}
     <PlanLight {...{ plan, hour, controls }} />
+    {plan.rooms.some(({id})=>id===balcony.id) &&
+      <PlanBalcony plan={plan} lit={controls.find(({id})=>id==='balcony-light')?.active}/>}
     <g filter="url(#plan-furniture-shadow)">
     {[...plan.items].sort((a, b) => Number(b.asset.id === 'rug') - Number(a.asset.id === 'rug')).map(({ id, asset, position, rotation, scale }) => {
       const [ix, , iz] = position
@@ -384,11 +387,10 @@ export default function Dashboard() {
           {run && <span role="status" data-result={run.status}>{describe(run)} · {status[run.status]}
             {run.actions.some(a=>a.status==='timed_out') && ' · '+t('命令超时')}</span>}
         </section>
-      </> : tab==='energy'||tab==='garage' ? <>
-        {tab==='garage' && villa && <div className="garage-preview"><HomeScene {...modelProps} view="exterior"
-          room="" metrics={{}} showLabels={false} onGarage={()=>navigate('overview')}/></div>}
-        <EnergyPage {...{energy,language,admin}} garage={tab==='garage'}/>
-      </> : tab==='household' && admin ? <Household {...{say,home,devices,energy}}/> : tab==='devices' ? <section className="dash-panel">
+      </> : tab==='energy'||tab==='garage' ? <EnergyPage {...{energy,language,admin}} garage={tab==='garage'}
+        preview={tab==='garage' && <HomeScene {...modelProps} view="garage" room="" metrics={{}}
+          showLabels={false} onGarage={undefined}/>} />
+      : tab==='household' && admin ? <Household {...{say,home,devices,energy}}/> : tab==='devices' ? <section className="dash-panel">
         <header><input type="search" aria-label={say('搜索设备','Search devices')} value={search} placeholder={say('搜索设备或房间','Search devices or rooms')} onChange={e=>setSearch(e.target.value)}/>
           {filters}<select aria-label={say('类别','Category')} value={category} onChange={e=>setCategory(e.target.value)}>
             <option value="">{say('所有类别','All categories')}</option>

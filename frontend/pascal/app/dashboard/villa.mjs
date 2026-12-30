@@ -1,4 +1,5 @@
 import { DoorNode, ItemNode, LevelNode, WallNode, WindowNode } from '@pascal-app/core'
+import { balcony } from './balcony.mjs'
 import { furnitureById } from '../furniture-catalog.mjs'
 import { planGeometry, rooms, sampleLayout } from './model.mjs'
 
@@ -10,24 +11,43 @@ export const storeys = [
     zone('laundry','洗衣房','Laundry',8,5.2,3.4,3),
     zone('hall','过道','Hall',3,4,5.8,1.2),zone('access','楼梯间','Landing',8,1.6,3.4,1),
     zone('passage','走廊','Passage',8,2.6,.8,1.4),zone('link','走廊','Passage',8.8,5,2.6,.2)],
-  [existing('study'),existing('bedroom'),{...existing('guest'),d:3},
+  [{...existing('study'),d:balcony.z-existing('study').z},existing('bedroom'),{...existing('guest'),d:3},
     zone('suite','儿童房','Kids room',0,0,4.8,4),zone('ensuite','主卫','Ensuite',4.8,0,3.2,4),
-    zone('wardrobe','衣帽间','Wardrobe',9,2.6,2.4,2.6),zone('balcony','阳台','Balcony',0,7,3,1.2),
+    zone('wardrobe','衣帽间','Wardrobe',9,2.6,2.4,2.6),balcony,
     zone('hall','过道','Hall',3,4,5,1.2),zone('access','楼梯间','Landing',8,1.6,3.4,1),
     zone('passage','走廊','Passage',8,2.6,1,2.6)],
 ]
 export const utilityRoom = id => ['access','hall','link','passage'].includes(id)
 export const isVilla = nodes => nodes.level_demo?.metadata?.havenVersion===3 && !!nodes.level_upper
 
-// Reuse the established furniture, wall mounts and IDs. Existing documents are
-// never migrated in place. Only an unsaved home starts from the villa template.
+// Project the stock doorway onto the terrace in older saved villas. Keep IDs
+// and preserve other edits, including a doorway the resident moved or resized.
+export function upgradeBalconyAccess(scene) {
+  const { nodes } = scene
+  if (!isVilla(nodes)) return scene
+  const wall = nodes.wall_dashboard_7, door = nodes.door_dashboard_7
+  if (wall?.type !== 'wall' || wall.parentId !== 'level_upper' ||
+      wall.children?.length !== 1 || wall.children[0] !== door?.id ||
+      wall.start[0] !== 0 || wall.start[1] !== 7 || wall.end[0] !== 3 || wall.end[1] !== 7 ||
+      door.type !== 'door' || door.parentId !== wall.id || door.wallId !== wall.id ||
+      door.width !== .84 || door.height !== 2.08 || door.openingKind !== 'door' ||
+      door.position[0] !== balcony.door.x || door.position[1] !== 0 || door.position[2] !== 0) {
+    return scene
+  }
+  return {...scene, nodes:{...nodes,
+    [wall.id]:{...wall,start:[0,balcony.z],end:[3,balcony.z]},
+    [door.id]:{...door,width:balcony.door.width,height:balcony.door.height,openingKind:'opening'},
+  }}
+}
+
+// Reuse the established furniture, wall mounts and IDs.
 export function villaLayout() {
   const doc = sampleLayout()
   const nodes = doc.scene.nodes
   const ground = nodes.level_demo
   ground.name='Ground floor'
   ground.metadata.havenVersion=3
-  const upper = LevelNode.parse({id:'level_upper',level:1,baseElevation:2.85,
+  const upper = LevelNode.parse({id:'level_upper',level:1,baseElevation:balcony.elevation,
     parentId:'building_demo',name:'Upper floor',children:[]})
   nodes[upper.id]=upper
   nodes.building_demo.children.push(upper.id)
@@ -44,7 +64,8 @@ export function villaLayout() {
     const key='wall_dashboard_'+id
     const children=[]
     if(door) children.push(DoorNode.parse({id:'door_dashboard_'+id,parentId:key,wallId:key,
-      position:[door,0,0],width:.84,height:2.08,swingAngle:1.35}))
+      position:[door,0,0],width:id===7?balcony.door.width:.84,height:id===7?balcony.door.height:2.08,
+      openingKind:id===7?'opening':undefined,swingAngle:1.35}))
     if(window) children.push(WindowNode.parse({id:'window_dashboard_'+id,parentId:key,wallId:key,
       position:[window,1.245,0],width:id===5?.74:1.55,height:.87,columnRatios:[.5,.5]}))
     nodes[key]=WallNode.parse({id:key,parentId:level.id,start,end,height:2.7,thickness:.13,
@@ -63,7 +84,7 @@ export function villaLayout() {
   ]
   const higher=[
     [19,[8,8.2],[11.4,8.2]],[18,[11.4,5.2],[11.4,8.2],0,1.43],
-    [7,[0,7],[3,7],1.8], [40,[0,0],[0,4],0,1.5], [41,[0,0],[4.8,0],0,2.5],
+    [7,[0,balcony.z],[3,balcony.z],balcony.door.x], [40,[0,0],[0,4],0,1.5], [41,[0,0],[4.8,0],0,2.5],
     [42,[4.8,0],[8,0],0,1.8],[43,[4.8,0],[4.8,4]], [44,[8,0],[8,4]],
     [45,[3,4],[4.8,4],.87],[46,[4.8,4],[8,4],.85], [47,[8,0],[11.4,0]],
     [48,[11.4,0],[11.4,5.2]],[49,[9,2.6],[9,5.2],1.34],[50,[9,2.6],[11.4,2.6]],
@@ -97,13 +118,14 @@ export function villaLayout() {
 }
 
 export function floorPlans(doc) {
-  const nodes=doc.scene.nodes
+  const nodes=upgradeBalconyAccess(doc.scene).nodes
   if(!isVilla(nodes)) return [planGeometry(doc)]
   return [nodes.level_demo,nodes.level_upper].map((level,index)=>{
     const entries=Object.entries(nodes).filter(([,n])=>n.id===level.id ||
       n.parentId===level.id || nodes[n.parentId]?.parentId===level.id)
     const geometry=planGeometry({scene:{nodes:Object.fromEntries(entries)}})
-    return {...geometry,x:0,z:0,w:11.4,d:8.2,sample:true,expanded:true,
+    return {...geometry,x:index?balcony.x:0,z:0,w:index?balcony.w:11.4,d:index?balcony.z+balcony.d:8.2,
+      sample:true,expanded:true,
       rooms:storeys[index],level:index,levelId:level.id}
   })
 }

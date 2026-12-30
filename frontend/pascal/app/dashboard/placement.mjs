@@ -1,3 +1,4 @@
+import { balconyLight, balconyShade } from './balcony.mjs'
 import { curtainMount, devices } from './model.mjs'
 import { deviceId, acDeviceId, curtainId, findBoundItem, mountedPlanPosition } from '../scene.mjs'
 
@@ -35,6 +36,8 @@ export function placedDevices(document, plan, registry = {}) {
       return [{...device, ...label, physicalRoom:area?.id || device.room, position, rotation, mount}]
     }
     if (!plan.sample || !room) return []
+    if (id === 'shade-balcony') return [{...device,mount:balconyShade,position:balconyShade.position}]
+    if (id === 'balcony-light') return [{...device,position:balconyLight,labelHeight:.24}]
     if (device.type === 'Curtains') {
       const mount = curtainMount(plan, device)
       return mount ? [{...device, mount, position:mount.position}] : []

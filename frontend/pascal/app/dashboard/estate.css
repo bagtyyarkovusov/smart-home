@@ -66,7 +66,6 @@
 }
 .dash-scenes>button:first-of-type { background:var(--haven-selected); color:var(--haven-accent); }
 .dash-scenes span { grid-column:1/-1; }
-.garage-preview {height:clamp(260px,40vh,480px);overflow:hidden;border-radius:15px;margin-bottom:14px}
 .account-hub {display:grid;grid-template-columns:1.5fr 1fr;gap:18px;align-items:start}
 .account-hub form,.account-hub p {padding:20px}
 .account-hub form {display:grid;gap:15px}
