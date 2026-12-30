@@ -1,6 +1,7 @@
 import {visiblePreset} from './automation.mjs'
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import HomeScene from './home-scene'
+import {Music, speakerRooms} from './music'
 import Automation from './automation.jsx'
 import {Maximize2, Minimize2, LogOut, Box, Scan, Sun, PencilLine, Moon, House, DoorOpen, SlidersHorizontal} from 'lucide-react'
 import { DeviceCard, describeDevice } from './device-card'
@@ -22,7 +23,7 @@ import {RoomPresets} from './presets'
 import {measurements} from './layers.mjs'
 import {villaLayout, floorPlans, utilityRoom} from './villa.mjs'
 import {LayoutDashboard, Boxes, Sparkles, Thermometer, Zap, CarFront, History, Users, BatteryMedium,
-  Droplets, Sofa, CookingPot, BedDouble, Bath, Monitor, DoorClosed, Utensils, Shirt, ShieldCheck, UserRound, Layers, ChevronRight} from 'lucide-react'
+  Droplets, Sofa, CookingPot, BedDouble, Bath, Monitor, DoorClosed, Utensils, Shirt, ShieldCheck, UserRound, Layers, ChevronRight, Headphones} from 'lucide-react'
 import './dashboard.css'
 import './estate.css'
 
@@ -82,7 +83,7 @@ function Plan(props) {
 }
 
 const navIcons={overview:LayoutDashboard,devices:Boxes,scenes:Sparkles,climate:Thermometer,
-  energy:Zap,garage:CarFront,activity:History,household:Users}
+  energy:Zap,garage:CarFront,music:Headphones,activity:History,household:Users}
 const roomIcons={living:Sofa,kitchen:CookingPot,bath:Bath,ensuite:Bath,bedroom:BedDouble,guest:BedDouble,
   study:Monitor,foyer:DoorClosed,dining:Utensils,wardrobe:Shirt,laundry:Shirt,suite:BedDouble}
 const sceneIcons = { Home:House, Away:DoorOpen, Sleep:Moon }
@@ -122,8 +123,9 @@ export default function Dashboard() {
   const [view,setView]=useState('exterior')
   const [layer,setLayer]=useState('')
   const tabs = {overview:t('总览'), devices:say('设备管理','Devices'), scenes:say('房间场景','Room scenes'),
-    climate:say('温湿度调控','Climate control'),energy:say('家庭能源','Energy'),garage:say('车库','Garage'),
+    climate:say('温湿度调控','Climate control'),energy:say('家庭能源','Energy'),garage:say('车库','Garage'),music:say('音乐','Music'),
     ...(admin?{activity:t('运行日志'),household:say('用户与系统','Household')}: {})}
+  const [audioZone,setAudioZone] = useState('living')
   const [tab, setTab] = useState('overview')
   const [sample] = useState(villaLayout)
   const [saved, setSaved] = useState(null)
@@ -216,6 +218,9 @@ export default function Dashboard() {
     try {
       const result = await request('/api/scenes/'+scene.id+'/run',{method:'POST',body:{deviceIds:devices.map(d=>d.id)}})
       setRunId(result.id)
+      if (['Home','Away','Evening','Sleep','Movie'].includes(scene.id)) {
+        window.dispatchEvent(new CustomEvent('haven:scene',{detail:scene.id}))
+      }
       await refresh()
       return result
     } finally { setStarting(false) }
@@ -271,7 +276,8 @@ export default function Dashboard() {
     lights:say('照明','Lighting'),power:say('实时用电','Power'),presence:say('人员感应','Presence'),
     security:say('传感器与安全','Security'),...(villa?{solar:say('光伏','Solar')}: {})}
   const modelProps={plan,plans,room,selectRoom,bindings:doc.bindings,controls,mode,hour,fullWalls,motion,
-    language,t,showLabels,view:currentView,metrics,energy:data,onGarage,lampOn:controls.find(d=>d.id===deviceId)?.active}
+    language,t,showLabels,view:currentView,metrics,energy:data,onGarage,
+    speakerRooms,onAudioZone:id=>{setFull(false);setAudioZone(id);navigate('music')},lampOn:controls.find(d=>d.id===deviceId)?.active}
   const exteriorTitle=villa?say('云栖别墅','Willow House'):t('户型图')
   const roleName=admin?say('管理员','Administrator'):say('住户','Resident')
   const RoleIcon=admin?ShieldCheck:UserRound
@@ -308,7 +314,8 @@ export default function Dashboard() {
       </header>
       {(offline||layoutError||error) && <div role="alert" className="dash-notice">{error||say('数据暂不可用，请重新加载。','Home data unavailable. Reload to continue.')}
         <button onClick={()=>{setError('');refresh();load()}}>{say('重试','Retry')}</button></div>}
-      {unavailable ? <p role="status">{!offline&&!layoutError && t('正在加载户型')}</p> : tab==='overview' ? <>
+      <Music language={language} visible={!unavailable&&tab==='music'} zone={audioZone} setZone={setAudioZone}/>
+      {unavailable ? <p role="status">{!offline&&!layoutError && t('正在加载户型')}</p> : tab==='music' ? null : tab==='overview' ? <>
         <div className="dash-grid">
           <section className="dash-panel dash-plan" data-full={full}>
             <header>
