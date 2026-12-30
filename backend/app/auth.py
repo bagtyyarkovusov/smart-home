@@ -13,6 +13,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, SecretStr
 from starlette.requests import HTTPConnection
 
+from app.activity import actor
+
 ORIGIN = os.getenv("SMART_HOME_ORIGIN", "http://127.0.0.1:3160")
 COOKIE = os.getenv("SMART_HOME_COOKIE", "haven")
 LIFETIME = 8 * 3600
@@ -231,7 +233,12 @@ def install_sessions(app: FastAPI, store, *, fixture=False):
             if user["role"] != "admin" and restricted:
                 return JSONResponse({"detail": "Administrator required"}, 403)
         request.state.account = user
-        response = await call_next(request)
+        actor_token = actor.set(user["username"]) if user else None
+        try:
+            response = await call_next(request)
+        finally:
+            if actor_token is not None:
+                actor.reset(actor_token)
         response.headers["Cache-Control"] = "no-store"
         return response
 

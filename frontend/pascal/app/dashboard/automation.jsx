@@ -393,7 +393,7 @@ function Activity({ home, text, language, selectedDevice }) {
         <button onClick={() => { setFilters({}); setLimit(25) }}>{t('清空筛选', 'Clear filters')}</button>
       </header>
       <div className="ha-fields ha-filters">
-        <input type="search" aria-label={t('搜索日志', 'Search activity')} placeholder={t('关键词或请求编号', 'Keyword or request ID')}
+        <input type="search" aria-label={t('搜索日志', 'Search activity')} placeholder={t('用户名、关键词或请求编号', 'Username, keyword or request ID')}
           value={filters.search || ''} onChange={(e) => update({ search: e.target.value })} />
         <input type="date" aria-label={t('本地日期', 'Local date')} value={filters.day || ''} onChange={(e) => update({ day: e.target.value })} />
         <select aria-label={t('房间', 'Room')} value={filters.room || ''} onChange={(e) => update({ room: e.target.value, device: '' })}>
@@ -414,7 +414,7 @@ function Activity({ home, text, language, selectedDevice }) {
       <ol className="ha-events">{events.slice(0, limit).map((entry, index) => {
         const key = entry.capability
         return <li key={entry.type + '-' + (entry.requestId || entry.time + '-' + index)}>
-          <time dateTime={entry.time}>{time(entry.time, true)}</time>
+          <time dateTime={entry.time}>{entry.actor && <strong>{entry.actor} · </strong>}{time(entry.time, true)}</time>
           <div>
             <h3>{roomName(entry.room)} · {entry.deviceId ? deviceName(entry.deviceId) : label(entry.type)}</h3>
             {entry.type === 'command' && key ? <div>
