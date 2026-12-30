@@ -6,7 +6,7 @@ export function HavenBrand({ language, label }) {
   const english = language === 'en'
   return <a href="/dashboard" className="haven-brand" aria-label={label}>
     <BrandMark />
-    <span>{english ? 'Haven' : '栖居'}<small>{english ? 'SMART HOME' : '智慧家居'}</small></span>
+    <span>{english ? 'Haven' : '栖居'}</span>
   </a>
 }
 

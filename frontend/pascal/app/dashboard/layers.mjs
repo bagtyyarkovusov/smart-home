@@ -17,8 +17,8 @@ export function measurements(layer, rooms, devices, climate, data, en) {
       const brightness=lights.reduce((n,d)=>n+(d.active?d.brightness??100:0),0)/lights.length
       set(Math.round(brightness)+'%',brightness?'#ffdf83':'#b6c1de')
     }
-    if (layer==='presence' && presence) set(presence.active?(en?'Occupied':'有人'):(en?'Vacant':'无人'),presence.active?'#9fe3bc':'#bdc5da')
-    if (layer==='security' && env) set(env.offline?(en?'Offline':'离线'):(en?'Online':'在线'),env.offline?'#ff9c80':'#a2dfcb')
+    if (layer==='presence' && presence) set(presence.active?(en?'Occupied':'有人'):(en?'Vacant':'无人'),presence.active?'#efb991':'#bdc5da')
+    if (layer==='security' && env) set(env.offline?(en?'Offline':'离线'):(en?'Online':'在线'),env.offline?'#ff9c80':'#bac9dd')
   }
   return labels
 }
