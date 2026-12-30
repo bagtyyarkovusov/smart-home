@@ -1,39 +1,59 @@
-:root {
-  --haven-ink: #202943;
-  --haven-night: #17213b;
-  --haven-canvas: #f3f5fa;
-  --haven-outline: #d0d7e7;
-  --haven-accent: #4748c4;
-  --haven-periwinkle: #cdd6ff;
+@font-face {
+  font-family: Manrope;
+  src: url("/fonts/manrope-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
 }
+
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/instrument-serif-latin.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --haven-canvas: #121214;
+  --haven-surface: #19191c;
+  --haven-raised: #232326;
+  --haven-selected: #362920;
+  --haven-night: #101014;
+  --haven-outline: #36363b;
+  --haven-ink: #f2eff0;
+  --haven-muted: #bdb9bf;
+  --haven-accent: #efb991;
+  --haven-on-accent: #271a13;
+  --haven-ice: #bac9dd;
+  --haven-danger: #ffaba0;
+  --haven-danger-bg: #341f20;
+  --haven-warning: #f2c48a;
+  --haven-display: "Instrument Serif", "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+  --font-sans: Manrope, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+}
+
+body { background:var(--haven-canvas); color:var(--haven-ink); }
+body :focus-visible { outline:2px solid var(--haven-ice); outline-offset:3px; }
+input:is([type=range],[type=checkbox]), progress { accent-color:var(--haven-accent); }
+
 .haven-header {
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
   gap:14px 23px; padding:14px clamp(16px,4vw,62px);
-  background:var(--haven-night); color:#f9faff;
+  background:var(--haven-night); color:var(--haven-ink); border-bottom:1px solid var(--haven-outline);
 }
 .haven-brand {
-  display:inline-flex; flex:none; align-items:center; gap:11px;
-  text-decoration:none; letter-spacing:-.025em; line-height:1;
+  display:inline-flex; flex:none; align-items:center; gap:9px;
+  color:var(--haven-ink); text-decoration:none; letter-spacing:-.04em; line-height:1;
 }
-.haven-brand > span { display:grid; gap:4px; color:#f9faff; font-size:22px; font-weight:800; }
-.haven-brand small { color:#cdd6ff; font-size:9px; letter-spacing:.145em; }
-.haven-brand-mark { flex:none; width:37px; height:37px; }
+.haven-brand > span { font-size:23px; font-weight:800; }
+.haven-brand-mark { flex:none; width:21px; height:35px; object-fit:contain; }
 .haven-languages {
-  display:flex; gap:2px; padding:3px; border:1px solid #535f7a; border-radius:8px; font-size:12px;
+  display:flex; gap:2px; padding:3px; border:1px solid var(--haven-outline); border-radius:8px; font-size:12px;
 }
-.haven-languages button { padding:3px 7px; border-radius:5px; color:#e2e6f1; cursor:pointer; }
-.haven-languages button[aria-pressed=true] { background:var(--haven-periwinkle); color:#373f69; font-weight:700; }
+.haven-languages button { padding:4px 8px; border-radius:5px; color:var(--haven-muted); cursor:pointer; }
+.haven-languages button[aria-pressed=true] { background:var(--haven-raised); color:var(--haven-ink); font-weight:700; }
 .haven-connection { color:inherit; font-size:13px; }
 .haven-connection::before {
-  content:''; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:#e6ad69;
+  content:''; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%;
+  background:var(--haven-warning);
 }
-.haven-connection[data-connected=true]::before { background:#70e3bb; }
-.haven-header :is(button,a):focus-visible { outline:2px solid var(--haven-periwinkle); outline-offset:3px; }
-.haven-access { display:grid; place-items:center; background:#eff1fb; position:fixed; inset:0; z-index:10000; color:var(--haven-ink); }
-.haven-access form { background:white; width:min(420px,95vw); border-radius:18px; overflow:hidden; box-shadow:0 18px 64px #20294321; }
-.haven-access .haven-header { padding:22px; }
-.haven-access section { padding:30px; display:grid; gap:20px; }
-.haven-access h1 { font-weight:700; font-size:26px; }
-.haven-access input { display:block; width:100%; border:1px solid #aab6d0; border-radius:8px; padding:10px; margin-top:6px; }
-.haven-access section button { padding:10px; background:var(--haven-accent); color:white; border-radius:8px; cursor:pointer; }
-.haven-access [role=alert] { color:#92381b; }
+.haven-connection[data-connected=true]::before { background:var(--haven-ice); }

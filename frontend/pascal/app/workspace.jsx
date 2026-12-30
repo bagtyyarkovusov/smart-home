@@ -13,6 +13,7 @@ import { filterFurniture, floorLamp, furnitureById, furnitureCategories } from '
 import { acDeviceId, curtainId, deviceForTemplate, deviceId, findBoundItem, findWallMount, layoutDocument, layoutId, mountedPlanPosition, proceduralFloorLamp, startingScene } from './scene.mjs'
 import { Inventory } from './editor-inventory-panel'
 import { readLayout } from './editor-inventory.mjs'
+import { upgradeBalconyAccess } from './dashboard/villa.mjs'
 import { apiFetch } from './client.mjs'
 import { api, useDevices } from './use-devices'
 
@@ -37,6 +38,7 @@ export default function Workspace() {
     setDocumentLanguage(language)
     setLocale(language === 'en' ? 'en' : 'zh-CN')
     configureViewer({ assetsBaseUrl: window.location.origin, iconsBaseUrl: '/icons' })
+    if (useViewer.getState().sceneTheme === 'studio') useViewer.getState().setSceneTheme('night')
     // Unpainted demo rooms use solid finishes so they render without texture downloads.
     setSlotDefaultOverrides({ 'library:concrete-drywall': '#efe7da', 'library:wood-woodplank48': '#ae896d' })
     plugin ??= loadPlugin(builtinPlugin)
@@ -467,12 +469,13 @@ function DemoEditor() {
       throw new Error(`Load HTTP ${response.status}`)
     }
     // A superseded request must never replace the active document's ETag.
-    if (sequence !== loadSequence.current) return document?.scene ?? startingScene()
+    const scene = document ? upgradeBalconyAccess(document.scene) : startingScene()
+    if (sequence !== loadSequence.current) return scene
     revision.current = response.ok ? response.headers.get('ETag') ?? undefined : null
     setHasSaved(Boolean(document))
     updateBindings(document?.bindings ?? {})
     openEditorView('2d')
-    return document?.scene ?? startingScene()
+    return scene
   }, [])
 
   const save = useCallback((scene, options) => {

@@ -30,6 +30,10 @@
     "dehumidifier": ["power"],
     "exhaust": ["power"]
   },
+  "balcony": {
+    "balcony-light": ["power", "brightness"],
+    "shade-balcony": ["opening"]
+  },
   "guest": {
     "guest-light": ["power", "brightness"],
     "shade-guest": ["opening"]

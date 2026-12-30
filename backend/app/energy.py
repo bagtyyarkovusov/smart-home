@@ -1,8 +1,13 @@
 """Energy and garage routes for the local household."""
 
+import logging
+import sqlite3
 import time
+from copy import deepcopy
 from threading import Lock
+from uuid import uuid4
 
+from anyio import sleep
 from fastapi import FastAPI, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
@@ -17,6 +22,7 @@ from app.energy_model import (
     initial,
     view,
 )
+from app.scenes import SceneBusy
 
 
 def add_energy_routes(
@@ -24,25 +30,35 @@ def add_energy_routes(
 ):
     lock = Lock()
 
-    def update(change=None, actor=None):
+    def update(change=None, actor=None, *, travelling_only=False):
         with lock:
+            state = store.policy("energy", None)
+            if travelling_only and (
+                not state or not (state.get("trip") or state.get("pendingHome"))
+            ):
+                return None
             watts = device_watts(device_snapshot)
             now = clock()
-            state = store.policy("energy", initial(now, watts))
+            state = state or initial(now, watts)
             state.setdefault("season", "summer")
-            advance(state, now)
+            home_actor = advance(state, now)
+            pending = state.setdefault("pendingHome", [])
+            if home_actor:
+                pending.append({"id": uuid4().hex, "actor": home_actor})
             state["watts"] = watts
-            trigger = None
+            away_actor = None
+            rejection = None
             entry = None
             if change:
                 patch = change.model_dump(exclude_unset=True)
                 try:
-                    if apply(state, patch.copy()):
-                        trigger = "Home"
-                    elif patch.get("mode") == "away":
-                        trigger = "Away"
+                    candidate = deepcopy(state)
+                    apply(candidate, patch.copy(), actor)
+                    state = candidate
+                    if patch.get("mode") == "away":
+                        away_actor = actor
                 except ValueError as error:
-                    raise HTTPException(409, str(error)) from error
+                    rejection = str(error)
                 garage = bool(
                     patch.keys() & ((RESIDENT - {"mode"}) | {"obstructed", "fault"})
                 )
@@ -57,12 +73,52 @@ def add_energy_routes(
                     settings=patch,
                     actor=actor,
                 )
-            store.persist("energy", state, entry)
-            return view(state), trigger
+            store.persist("energy", state, None if rejection else entry)
+            return view(state), next(iter(pending), None), away_actor, rejection
+
+    def acknowledge_home(run_id):
+        with lock:
+            state = store.policy("energy", None)
+            state["pendingHome"] = [
+                entry for entry in state["pendingHome"] if entry["id"] != run_id
+            ]
+            store.persist("energy", state)
+
+    async def complete(result):
+        data, pending_home, away_actor, rejection = result
+        if pending_home:
+            try:
+                data["arrival"] = on_scene(
+                    "Home", pending_home["actor"], pending_home["id"]
+                )["status"]
+            except SceneBusy:
+                pass  # The background worker retries after the current scene settles.
+            except (ValueError, KeyError, HTTPException):
+                data["arrival"] = "failed"
+            if "arrival" in data:
+                await run_in_threadpool(acknowledge_home, pending_home["id"])
+        if away_actor:
+            try:
+                data["arrival"] = on_scene("Away", away_actor)["status"]
+            except (ValueError, KeyError, HTTPException):
+                data["arrival"] = "failed"
+        if rejection:
+            raise HTTPException(409, rejection)
+        return data
+
+    async def advance_travelling_vehicle():
+        while True:
+            await sleep(0.5)
+            try:
+                result = await run_in_threadpool(update, travelling_only=True)
+                if result:
+                    await complete(result)
+            except sqlite3.Error:
+                logging.exception("Garage update interrupted; retrying")
 
     @application.get("/api/energy")
-    def read_energy():
-        return update()[0]
+    async def read_energy():
+        return await complete(await run_in_threadpool(update))
 
     @application.post("/api/energy")
     async def change_energy(change: Change, request: Request):
@@ -74,10 +130,6 @@ def add_energy_routes(
             raise HTTPException(422, "invalid_change")
         if change.model_fields_set - RESIDENT and user["role"] != "admin":
             raise HTTPException(403, "admin_only")
-        data, trigger = await run_in_threadpool(update, change, user["username"])
-        if trigger:
-            try:
-                data["arrival"] = on_scene(trigger, user["username"])["status"]
-            except (ValueError, KeyError, HTTPException):
-                data["arrival"] = "failed"
-        return data
+        return await complete(await run_in_threadpool(update, change, user["username"]))
+
+    return advance_travelling_vehicle

@@ -22,6 +22,7 @@ RATINGS = {
     "lamp-7": 12,
     "kitchen-light": 24,
     "bath-light": 18,
+    "balcony-light": 12,
     "guest-light": 20,
     "bed-light": 9,
 }
@@ -31,6 +32,7 @@ EV_CAPACITY = 60
 CEILING = 0.95 * CAPACITY
 EFFICIENCY = 0.90
 DOOR_SECONDS = 3
+TRAVEL_SECONDS = {"arriving": 9, "reversing": 4, "pulling-away": 3}
 
 
 class Settings(BaseModel):
@@ -105,6 +107,7 @@ def initial(now, watts):
         position=0,
         motion=0,
         parked=True,
+        trip=None,
         stored=CAPACITY * 0.6,
         ev=EV_CAPACITY * 0.42,
         days={},
@@ -224,8 +227,26 @@ def advance(s, now):
             s["days"].pop(str(s["day"] - 30), None)
             s["hours"] = [0.0] * 24
 
+    return advance_vehicle(s, elapsed)
 
-def apply(s, patch):
+
+def advance_vehicle(s, elapsed):
+    trip = s.setdefault("trip", None)
+    if not trip or s["obstructed"] or s["fault"]:
+        return None
+    while elapsed >= TRAVEL_SECONDS[trip["phase"]] - trip["elapsed"]:
+        elapsed -= TRAVEL_SECONDS[trip["phase"]] - trip["elapsed"]
+        if trip["phase"] == "reversing":
+            trip.update(phase="pulling-away", elapsed=0)
+            continue
+        s["trip"] = None
+        s["parked"] = trip["phase"] == "arriving"
+        return trip["homeActor"] if s["parked"] else None
+    trip["elapsed"] += elapsed
+    return None
+
+
+def apply(s, patch, actor):
     door = patch.pop("door", None)
     vehicle = patch.pop("vehicle", None)
     s.update(patch)
@@ -235,10 +256,16 @@ def apply(s, patch):
         s["motion"] = 0
     if s["obstructed"] and s["motion"] < 0:
         s["motion"] = 1
+    if s["trip"] and (vehicle or door == "close" or patch.get("enabled")):
+        raise ValueError("vehicle_in_transit")
     if door:
-        if s["fault"] or (door == "close" and s["obstructed"]):
+        if (s["fault"] and door != "stop") or (door == "close" and s["obstructed"]):
             raise ValueError("blocked")
-        s["motion"] = {"open": 1, "close": -1, "stop": 0}[door]
+        s["motion"] = {
+            "open": int(s["position"] < 1),
+            "close": -int(s["position"] > 0),
+            "stop": 0,
+        }[door]
     if vehicle:
         if s["fault"] or s["obstructed"] or s["motion"] or s["position"] != 1:
             raise ValueError("open_first")
@@ -246,14 +273,20 @@ def apply(s, patch):
             raise ValueError("vehicle_changed")
         if vehicle == "depart" and s["enabled"]:
             raise ValueError("unplug_first")
-        s["parked"] = vehicle == "arrive"
+        s["parked"] = False
+        s["trip"] = {
+            "phase": "arriving" if vehicle == "arrive" else "reversing",
+            "elapsed": 0,
+            "homeActor": actor if vehicle == "arrive" and s["comingHome"] else None,
+        }
     if not s["parked"] and s["enabled"]:
         raise ValueError("no_vehicle")
-    return vehicle == "arrive" and s["comingHome"]
 
 
 def view(s):
     p = power(s, s["hour"], 1 / 3600)
+    trip = s["trip"]
+    phase = trip["phase"] if trip else "parked" if s["parked"] else "away"
     return {key: s[key] for key in Settings.model_fields} | {
         "day": s["day"],
         "hours": s["hours"],
@@ -265,6 +298,10 @@ def view(s):
         "garage": dict(
             open=s["position"] == 1 and not s["motion"],
             parked=s["parked"],
+            connected=s["enabled"] and s["parked"],
+            vehiclePhase=phase,
+            vehicleProgress=trip["elapsed"] / TRAVEL_SECONDS[phase] if trip else 0,
+            vehiclePaused=bool(trip and (s["fault"] or s["obstructed"])),
             position=s["position"],
             motion=s["motion"],
             charging=p["evKW"] > 1e-6,
