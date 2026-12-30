@@ -96,13 +96,13 @@ function villa(p) {
 }
 
 function solar(active) {
-  const { groups, box } = parts()
+  const { groups, box, metal } = parts()
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 7; col++) {
       const x = 1.19 + col * 1.48, z = 1.54 + row * 2.52
       box(graphite,x,6.1,z-.83,1.16,.45,.085)
-      box(silver,x,6.21,z,1.45,.084,2.2,.22)
-      box(active ? '#315683' : '#1c3450',x,6.257,z+.012,1.36,.024,2.11,.22)
+      metal(silver,x,6.21,z,1.45,.084,2.2,.22)
+      metal(active ? '#315683' : '#1c3450',x,6.257,z+.012,1.36,.024,2.11,.22)
       box('#7992a5',x,6.273,z+.014,.014,.01,2.09,.22)
       for (let i = -2; i <= 2; i++) box('#7891a8',x,6.273-i*.077,z+.014+i*.341,1.35,.009,.016,.22)
     }
@@ -112,9 +112,9 @@ function solar(active) {
 
 function garden(p) {
   const { box, post, leaf, bulb, shade, spill } = p
-  const stone = '#ddd5c5', darkGreen = '#376049', turf = '#8faa70'
+  const stone = '#ddd5c5', darkGreen = '#333b44', turf = '#53565e'
   // Shallow plinth under the lawn and carriageway.
-  box('#899581', 7.55,-.525,7.15, 22.9,.47,20.3)
+  box('#4e535e', 7.55,-.525,7.15, 22.9,.47,20.3)
   box('#515c65', 7.55,-.78,7.15, 22.62,.095,20.02)
   box(turf, 7.55,-.235,4.77, 22.9,.15,15.54)
   box('#656e79', 7.55,-.235,15.3, 22.9,.13,4)
@@ -134,7 +134,7 @@ function garden(p) {
     box('#f8ebd4', x,y+.67,z-.34,2.12,.49,.17,-.18)
     for (const end of [-1,1]) {
       box(oak, x+end*1.08,y+.4,z,.1,.43,.78)
-      box(end > 0 ? '#d48057' : '#6b9587',x+end*.72,y+.67,z-.12,.38,.37,.13,-.24,0,end*.15)
+      box(end > 0 ? '#d48057' : '#647586',x+end*.72,y+.67,z-.12,.38,.37,.13,-.24,0,end*.15)
     }
     post(graphite,x,y+.19,z+.77,.11,.35,.11)
     post(stone,x,y+.37,z+.77,.68,.055,.68)
@@ -147,7 +147,7 @@ function garden(p) {
     box(darkGreen,x,y+.397,z,width-.11,.07,depth-.1)
     for (let i = 0; i < 8 * Math.max(width,depth); i++) {
       const size = .28 + .17 * (1 + Math.sin(i*19.42))
-      leaf(i % 4 ? '#658849' : '#94aa51',x+Math.sin(i*1.6)*(width-.32)/2,y+.43+size*.23,
+      leaf(i % 4 ? '#4f5965' : '#707c8a',x+Math.sin(i*1.6)*(width-.32)/2,y+.43+size*.23,
         z+Math.cos(i*.29)*(depth-.32)/2, size,size*1.13,size,i,0,i*.41)
     }
   }
@@ -247,6 +247,8 @@ export function Estate({ hour, motion, garage, onGarage, solarKW, lightsOn }) {
     <Structure groups={groups} night={night} lightsOn={lightsOn} />
     <Structure groups={panels} />
     <Garage {...{garage, motion, onGarage}} />
-    <pointLight position={[5.5,2.29,9.37]} color={amber} distance={6} intensity={night*8} />
+    <pointLight position={[5.5,2.29,9.37]} color={amber} distance={6} intensity={night*9} />
+    <pointLight position={[.5,1.9,8.68]} color={amber} distance={4.5} intensity={night*7.5} />
+    <pointLight position={[12.9,2.05,8.2]} color={amber} distance={5.2} intensity={night*8} />
   </>
 }

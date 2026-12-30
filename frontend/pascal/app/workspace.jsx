@@ -37,6 +37,7 @@ export default function Workspace() {
     setDocumentLanguage(language)
     setLocale(language === 'en' ? 'en' : 'zh-CN')
     configureViewer({ assetsBaseUrl: window.location.origin, iconsBaseUrl: '/icons' })
+    if (useViewer.getState().sceneTheme === 'studio') useViewer.getState().setSceneTheme('night')
     // Unpainted demo rooms use solid finishes so they render without texture downloads.
     setSlotDefaultOverrides({ 'library:concrete-drywall': '#efe7da', 'library:wood-woodplank48': '#ae896d' })
     plugin ??= loadPlugin(builtinPlugin)

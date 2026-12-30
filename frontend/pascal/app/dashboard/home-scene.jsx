@@ -58,14 +58,14 @@ function Daylight({ hour, center, radius, motion, exterior }) {
   const sky = useRef(null)
   const directional = useRef(null)
   const sunTarget = useMemo(() => new Object3D(), [])
-  const backdrop = useRef(new Color('#e7ebf5'))
+  const backdrop = useMemo(() => new Color('#101014'), [])
   const tint = useMemo(() => ({ day: new Color('#fff6e7'), evening: new Color('#ffb984'), dusk: new Color('#728bb8'),
-    pale: new Color('#e7ebf5'), dark: new Color('#62758b') }), [])
+    pale: new Color('#252630'), dark: new Color('#0b0b10') }), [])
   const target = useMemo(() => new Color(), [])
   const { sun, warm, angle } = lightAt(hour)
   useFrame((_, delta) => {
     const t = motion ? 1 - Math.exp(-5 * delta) : 1
-    sky.current.intensity = MathUtils.lerp(sky.current.intensity, exterior ? .67 + sun*1.15 : .52 + sun * 1.87, t)
+    sky.current.intensity = MathUtils.lerp(sky.current.intensity, exterior ? .69 + sun*1.04 : .52 + sun * 1.87, t)
     directional.current.intensity = MathUtils.lerp(directional.current.intensity, sun * (exterior?2.48:2.78), t)
     directional.current.position.x = MathUtils.lerp(directional.current.position.x, center[0] - (Math.cos(angle) + (exterior?.57:0)) * radius * 1.55, t)
     directional.current.position.y = MathUtils.lerp(directional.current.position.y, radius * (.27 + sun * 1.22), t)
@@ -74,12 +74,13 @@ function Daylight({ hour, center, radius, motion, exterior }) {
     directional.current.color.lerp(target, t)
     target.copy(tint.dusk).lerp(tint.day, sun)
     sky.current.color.lerp(target, t)
-    target.copy(tint.dark).lerp(tint.pale, .35 + .65 * sun)
-    backdrop.current.lerp(target, t)
+    target.copy(tint.dark).lerp(tint.pale, sun * .87)
+    backdrop.lerp(target, t)
   })
   return <>
-    <primitive attach="background" object={backdrop.current} />
+    <primitive attach="background" object={backdrop} />
     <hemisphereLight ref={sky} args={['#fff4df', '#a5b5bb', 1.9]} />
+    {exterior && <directionalLight color="#9db8e5" intensity={.75} position={[center[0]+8,10,center[2]-8]} />}
     <primitive object={sunTarget} position={center} />
     <directionalLight target={sunTarget} ref={directional} position={[center[0] - radius, radius * 1.3, center[2] - radius]} castShadow
       shadow-mapSize={[2048, 2048]} shadow-camera-left={-radius * .79} shadow-camera-right={radius * .79}
@@ -351,13 +352,13 @@ function FitCamera({ center, w, d, room, orbit, view, motion }) {
     if (!height || !width || !orbit.current) return
     const outside = view==='exterior'
     const split = view==='split'
-    const yaw = outside ? -.35 : split ? .35 : room === 'living' ? .38 : room === 'bath' ? -.23 : room === 'study' ? -.47 : room ? -.31 : .14
-    const pitch = outside ? .31 : split ? .52 : room ? .71 : .81
+    const yaw = outside ? -.46 : split ? .35 : room === 'living' ? .38 : room === 'bath' ? -.23 : room === 'study' ? -.47 : room ? -.31 : .14
+    const pitch = outside ? .38 : split ? .52 : room ? .71 : .81
     const a = Math.abs(Math.sin(yaw)), b = Math.cos(yaw)
     const span = w*b + d*a
     const depth = d*b + w*a
     const elevation = depth*Math.sin(pitch) + (!room && view==='ground' ? 3.35 : room === 'study' ? 2.3 : 1.88)*Math.cos(pitch)
-    const zoom = outside ? Math.min(width/25.8,height/14.1) :
+    const zoom = outside ? Math.min(width/25.8,height/15.8) :
       split ? Math.min(width/15.2,height/13.5) : Math.min(width/span,height/elevation)*.91
     const distance = outside ? 35 : Math.max(w,d,3)*1.6
     const dest = new Vector3(x+Math.sin(yaw)*Math.cos(pitch)*distance,
@@ -436,6 +437,23 @@ function Storey({ plan, room, selectRoom, bindings, lampOn, controls, fullWalls,
   </>
 }
 
+function ExteriorMarkers({ plans, controls, selectedRoom, selectRoom, language, overlay }) {
+  const spots = {
+    living:[1.85,1.4,8.8], dining:[5.6,1.55,8.6], kitchen:[7.8,1.3,8.75],
+    bedroom:[3.85,4.1,9.48], balcony:[10.85,4.05,9.8],
+  }
+  return plans.flatMap(plan=>plan.rooms).filter(room=>spots[room.id]).map(room=>{
+    const on=controls.some(device=>device.room===room.id&&device.type==='Light'&&device.active)
+    const label=language==='en'?room.english||room.name:room.name
+    return <Html key={room.id} position={spots[room.id]} portal={overlay} center zIndexRange={[24,2]}>
+      <button type="button" className="estate-zone-dot" title={label} aria-label={label}
+        aria-pressed={selectedRoom===room.id} data-on={on} onClick={()=>selectRoom(room.id)}>
+        <span aria-hidden="true"/>
+      </button>
+    </Html>
+  })
+}
+
 export default function HomeScene(props) {
   const {plan,plans,room,view,hour,energy,onGarage,controls,t}=props
   // Software rasterizers can stall even the surrounding HTML controls when
@@ -452,7 +470,7 @@ export default function HomeScene(props) {
   const focus=plan.sample && !utilityRoom(room) && plan.rooms.find(r=>r.id===room)
   const {x,z,w,d}=focus||plan
   const radius=outside ? 19 : Math.max(w,d,3)
-  const center=outside ? [7.1,2.5,6] : [x+w/2,split?3.65:room==='study'?1.02:!room && view==='ground' && plan.levelId ? 1.32 : .86,z+d/2]
+  const center=outside ? [7.35,2.25,7.1] : [x+w/2,split?3.65:room==='study'?1.02:!room && view==='ground' && plan.levelId ? 1.32 : .86,z+d/2]
   const overlay=useRef(null), orbit=useRef(null)
   return <div className="home-scene">
     <div className="home-scene-overlay" ref={overlay} />
@@ -471,6 +489,8 @@ export default function HomeScene(props) {
       {outside && <Estate hour={hour} motion={motion} onGarage={onGarage}
         garage={energy?.garage || {open:false,parked:true}} solarKW={lightAt(hour).sun>0 ? energy?.solarKW||0 : 0}
         lightsOn={controls.some(c=>c.type==='Light' && c.active)} />}
+      {outside && <ExteriorMarkers {...{plans,controls,overlay}} selectedRoom={room}
+        selectRoom={props.selectRoom} language={props.language}/>}
       {(split||outside?plans:[plan]).map(floor=>
         <group key={floor.levelId||'existing'} position={[0,floor.level && (split||outside)?(split?5.55:2.85):0,0]}>
           <Storey {...props} motion={motion} plan={floor} controls={controls.filter(c=>c.level===floor.level)}
