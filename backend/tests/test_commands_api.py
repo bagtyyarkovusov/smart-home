@@ -201,7 +201,9 @@ def test_timed_out_command_keeps_last_confirmed_state(
         create_app(
             database_path=tmp_path / "smart-home.sqlite3",
             simulator_mode="timeout",
-            command_timeout_seconds=0.05,
+            # Allow the SQLite acceptance write to finish before the simulator
+            # deliberately withholds its reply. This test also asserts dispatch.
+            command_timeout_seconds=1.0,
         )
     ) as client:
         with client.websocket_connect("/api/ws") as websocket:

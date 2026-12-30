@@ -113,7 +113,7 @@ function solar(active) {
 
 function garden(p) {
   const { box, post, leaf, bulb, shade, spill } = p
-  const stone = '#ddd5c5', darkGreen = '#333b44', turf = '#53565e'
+  const stone = '#ddd5c5', hedgeBase = '#333b44', turf = '#53565e'
   // Shallow plinth under the lawn and carriageway.
   box('#4e535e', 7.55,-.525,7.15, 22.9,.47,20.3)
   box('#515c65', 7.55,-.78,7.15, 22.62,.095,20.02)
@@ -153,7 +153,7 @@ function garden(p) {
 
   function hedge(x, y, z, width, depth) {
     box('#dfd6c0',x,y+.185,z,width,.37,depth)
-    box(darkGreen,x,y+.397,z,width-.11,.07,depth-.1)
+    box(hedgeBase,x,y+.397,z,width-.11,.07,depth-.1)
     for (let i = 0; i < 8 * Math.max(width,depth); i++) {
       const size = .28 + .17 * (1 + Math.sin(i*19.42))
       leaf(i % 4 ? '#4f5965' : '#707c8a',x+Math.sin(i*1.6)*(width-.32)/2,y+.43+size*.23,
@@ -168,9 +168,9 @@ function garden(p) {
 
   // A branched trunk supports asymmetric clusters of faceted leaves.
   function tree(x, z, s, warm) {
-    const greens = warm ? ['#758837','#91a045','#b1b953','#c9bd65'] :
-      ['#345c49','#477861','#66914d','#8baa58']
-    shade('#163827',x,-.15,z,2.56*s,.007,1.92*s)
+    const leaves = warm ? ['#625c5d','#87756c','#a18977','#bb9674'] :
+      ['#31394a','#445060','#596579','#738297']
+    shade('#1c1c29',x,-.15,z,2.56*s,.007,1.92*s)
     post('#79573d',x,1.21*s-.16,z,.23*s,2.42*s,.23*s)
     for (let i = 0; i < 14; i++) {
       const a = 2.4*i, r = .96*Math.sqrt(i/14), h = 4.07-i*.089
@@ -180,12 +180,12 @@ function garden(p) {
       for (let k = 0; k < 11; k++) {
         const scale = s*(k === 0 ? 1.25 : .52+.21*Math.sin(i+k))
         const offset = k === 0 ? 0 : s*.54
-        leaf(greens[(i+k)%4],cx+Math.sin(k*1.7)*offset,(h-.3)*s+Math.sin(k*8+i)*offset*.72,
+        leaf(leaves[(i+k)%4],cx+Math.sin(k*1.7)*offset,(h-.3)*s+Math.sin(k*8+i)*offset*.72,
           cz+Math.cos(k+i)*offset,scale*1.13,scale*.93,scale,k,i,i+k)
       }
     }
     for (let i = 0; i < 11; i++) {
-      leaf(greens[i%3],x+Math.sin(i*2.4)*.57,.014,z+Math.cos(i*2.4)*.57,.62,.6,.54,0,i,i)
+      leaf(leaves[i%3],x+Math.sin(i*2.4)*.57,.014,z+Math.cos(i*2.4)*.57,.62,.6,.54,0,i,i)
     }
   }
   tree(-2.35,.17,1.34,false)

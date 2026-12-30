@@ -95,3 +95,31 @@ Route B at revision [`392bb92cbb5cf13a673795193aadb5e9c62b5bfe`](https://github.
 Setup fetches that revision and applies the local integration patch in an ignored
 directory. To assemble from a previously downloaded GitHub archive of the same
 revision, pass its absolute ZIP path to `./frontend/setup-home3d.sh`.
+
+## Nightfall demonstration
+
+From this checkout, run `./start-nightfall.sh` and open
+[Haven Nightfall](http://127.0.0.1:3178/dashboard). The browser origin, API port,
+cookie and demo database are dedicated to this launcher. Choose **Admin** or
+**Resident** on the demo sign-in screen. Use the normal `./start.sh` for a
+password-protected household.
+
+- **Overview** starts with the dusk view. Drag to orbit, scroll to zoom, or
+  choose a storey. Open the sun control to switch to the energy clock.
+- **Garage** shows the current position and vehicle trip. Open the door fully
+  before moving the car. **Balcony Evening** adjusts the balcony light and shade.
+- **Music** plays six original Sound-generated clips through this browser.
+  Imported audio stays in the current tab. **Security** is a browser-only drill
+  with an optional quiet siren. An alert pauses music in that tab.
+- **Outdoors** offers independent controls for the pedestrian gate, pool, patio
+  and garden. Outdoor and security simulations reset on reload.
+- **Household** lets an administrator issue and revoke restricted guest access.
+  Residents can propose and approve shared comfort targets in **Climate control**.
+- **Energy** shows projected generation, charging and battery levels. Each room
+  receives a share of grid cost according to its recorded load. The sample day
+  synchronizes weather, occupancy, scenes and power without modifying live
+  device settings, account expiry or household energy history.
+
+Keep the date/time in the account layer independent of the accelerated energy
+clock. Demo sound begins only after user action. Any local controls shown here
+operate on simulated equipment.

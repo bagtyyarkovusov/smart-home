@@ -42,7 +42,7 @@ function terrace() {
     box('#523d30',x,.324,z,w-.045,.021,.314)
     for (let i = 0; i < Math.ceil(w * 5); i++) {
       const height = .24+.1*Math.cos(i*2.1)
-      leaf(i%2 ? '#6f7951' : '#8c8e5b',x+(w-.19)*(i/Math.max(1,Math.ceil(w*5)-1)-.5),
+      leaf(i%2 ? '#677283' : '#988879',x+(w-.19)*(i/Math.max(1,Math.ceil(w*5)-1)-.5),
         .36+height*.4,z+.07*Math.sin(i),.21,height,.26,i,0,i*.17)
     }
   }

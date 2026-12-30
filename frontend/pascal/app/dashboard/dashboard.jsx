@@ -283,6 +283,19 @@ export default function Dashboard() {
   const modelProps={plan,plans,room,selectRoom,bindings:doc.bindings,controls,mode,hour,fullWalls,motion,
     language,t,showLabels,view:currentView,metrics,energy:data,outdoor:outdoor.state,onGarage,
     speakerRooms,onAudioZone:id=>{setFull(false);setAudioZone(id);navigate('music')},lampOn:controls.find(d=>d.id===deviceId)?.active}
+  function renderReplay(frame) {
+    const sampleControls=controls.map(device=>({
+      ...device,
+      active:device.room===frame.room && (device.type==='Light' || device.type==='Sensor'),
+      brightness:55,
+    }))
+    const home=frame.mode!=='away'
+    const garage={parked:home, position:0, connected:home, charging:frame.evKW>0}
+    return <HomeScene {...modelProps} controls={sampleControls} view="exterior" room=""
+      hour={frame.hour} energy={{...frame,garage}} demoFrame={frame} metrics={{}}
+      onGarage={undefined} onAudioZone={undefined} outdoor={undefined}
+      lampOn={frame.room==='living'} showLabels={false}/>
+  }
   const exteriorTitle=villa?say('云栖别墅','Willow House'):t('户型图')
   const roleName=admin?say('管理员','Administrator'):say('住户','Resident')
   const RoleIcon=admin?ShieldCheck:UserRound
@@ -405,7 +418,7 @@ export default function Dashboard() {
           {run && <span role="status" data-result={run.status}>{describe(run)} · {status[run.status]}
             {run.actions.some(a=>a.status==='timed_out') && ' · '+t('命令超时')}</span>}
         </section>
-      </> : tab==='energy'||tab==='garage' ? <EnergyPage {...{energy,language,admin}} garage={tab==='garage'}
+      </> : tab==='energy'||tab==='garage' ? <EnergyPage {...{energy,language,admin}} renderReplay={villa?renderReplay:null} garage={tab==='garage'}
         preview={tab==='garage' && <HomeScene {...modelProps} view="garage" room="" metrics={{}}
           showLabels={false} onGarage={undefined}/>} />
       : tab==='household' && admin ? <Household {...{say,home,devices,energy}}/> : tab==='devices' ? <section className="dash-panel">

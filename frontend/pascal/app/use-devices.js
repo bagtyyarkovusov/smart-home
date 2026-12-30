@@ -7,7 +7,7 @@ const socketUrl = new URL('/api/ws?devices=all', api)
 socketUrl.protocol = socketUrl.protocol === 'https:' ? 'wss:' : 'ws:'
 const commandUrl = (id) => api + '/api/devices/' + id + '/commands'
 
-export function useDevices() {
+export function useDevices(authenticated = true) {
   const projection = useRef({ states: {}, streamRevision: -1 })
   const [live, setLive] = useState(projection.current)
   const [feedback, setFeedback] = useState({})
@@ -72,7 +72,7 @@ export function useDevices() {
   }
 
   useEffect(() => {
-    if (paused) {
+    if (paused || !authenticated) {
       setLink('paused')
       return
     }
@@ -114,7 +114,7 @@ export function useDevices() {
       clearTimeout(reconnect)
       socket.close()
     }
-  }, [paused])
+  }, [paused, authenticated])
 
   function request(deviceId, capability, value) {
     if (inFlight.current.has(deviceId)) return

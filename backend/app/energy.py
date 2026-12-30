@@ -13,13 +13,16 @@ from starlette.concurrency import run_in_threadpool
 
 from app import auth
 from app.activity import event
+from app.energy_insights import forecast, record_anomalies, sample_day
 from app.energy_model import (
     RESIDENT,
     Change,
+    accumulate,
     advance,
     apply,
     device_watts,
     initial,
+    power,
     view,
 )
 from app.scenes import SceneBusy
@@ -73,8 +76,11 @@ def add_energy_routes(
                     settings=patch,
                     actor=actor,
                 )
+            reading = view(state)
+            record_anomalies(state, reading, now)
+            reading["anomalies"] = state["anomalies"]
             store.persist("energy", state, None if rejection else entry)
-            return view(state), next(iter(pending), None), away_actor, rejection
+            return reading, next(iter(pending), None), away_actor, rejection
 
     def acknowledge_home(run_id):
         with lock:
@@ -119,6 +125,24 @@ def add_energy_routes(
     @application.get("/api/energy")
     async def read_energy():
         return await complete(await run_in_threadpool(update))
+
+    @application.get("/api/energy/forecast")
+    def read_forecast():
+        with lock:
+            now = clock()
+            watts = device_watts(device_snapshot)
+            state = store.policy("energy", initial(now, watts))
+            state.setdefault("season", "summer")
+            advance(state, now)
+            state["watts"] = watts
+            return {
+                "weather": state["weather"],
+                "hours": forecast(state, advance, power),
+            }
+
+    @application.get("/api/energy/demo")
+    def read_demo():
+        return {"frames": sample_day(initial, accumulate, power)}
 
     @application.post("/api/energy")
     async def change_energy(change: Change, request: Request):
