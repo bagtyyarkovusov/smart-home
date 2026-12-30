@@ -1,24 +1,43 @@
-# Smart Home workspace
+# Haven Nightfall
 
-The floor plan is the primary surface. Use the header for view and save actions, the left panel for layout tools, and the right panel for the selected object's properties. Give new editor features a visible control once their results can be saved and reopened.
+The live house is the primary surface. Pair it with controls for the selected
+zone and keep the home scenes directly below. Use the top navigation for these
+same views in both roles. Keep the administrator's layout tools and account
+controls available from the dashboard. Stack house and room controls on small
+screens, with the room and navigation lists independently scrollable.
 
-| Role | Color |
+| Role | Token |
 | --- | --- |
-| Panels | `#FFFFFF` |
-| 2D canvas | `#EEF2F5` |
-| Canvas grid and dividers | `#D7E0E8` |
-| Text and unselected walls | `#172A3A` |
-| Selection, focus and primary actions | `#2457B8` |
-| 3D ground | `#E8DBCA` |
+| Page | Charcoal `#121214` |
+| Panels | Charcoal `#19191c` |
+| Control selection and actions | Copper `#efb991` |
+| Readings and focus | Ice `#bac9dd` |
+| Text | Off-white `#f2eff0` |
 
-Use Instrument Sans for labels, controls, and dimensions. Use thin dividers between panels, compact labeled controls, and a visible keyboard focus ring. Use drawing blue to mark a selection in either view. Show geometry in centimeters and give each editable value a label.
+Set display headings in Instrument Serif and controls in Manrope. Use platform
+Chinese sans and serif fallbacks for Traditional and Simplified CJK text.
+Reserve green in the interface for the Haven mark. Use readable text and an
+icon or explicit state alongside color for alerts and command outcomes.
 
-On a blank plan, offer **Draw wall** at the point of use. Keep **Draw wall** and **Draw room** under **Draw**. In **Catalog**, use actual model thumbnails with visible names, search and category filters, and an action to clear empty results. Keep the coordinate form below the scrolling results. A tile click arms one plan placement and shows how to cancel. Enter or Space on a tile focuses its X coordinate. Keep an already linked floor lamp visible and unavailable for another placement. Keep the save status above the canvas so changes in feedback never move the plan during an edit. On save failure, explain that the draft is still present and show **Retry save** in the same row.
+Use the same Three.js scene for daylight and dusk. Keep the day/night preview,
+floor switching, camera controls and software rendering path available.
+Render 2D labels with contrast against room finishes and expose map actions by
+keyboard. Use a single garage control surface with a clear view of the door.
 
-Use the same desktop viewport for before and after review evidence. At 1366×768, verify that a new user can start a wall, browse and filter the catalog, place items with a pointer or keyboard, edit their position and rotation, save, and reopen the 2D and 3D views. The live integration adds confirmed device status and command feedback to the same workspace.
+## Pascal editor
 
-## Haven dashboard and Week 15 acceptance
+Use the header for view and save actions, the left panel for layout tools and
+the selected object's properties in Pascal's inspector. Keep **Draw wall** and
+**Draw room** under **Draw**. In **Catalog**, show model thumbnails, search and
+category filters. A tile click arms one placement and Enter or Space focuses
+its X coordinate. Keep a linked lamp visible with its placement unavailable.
+Keep save status above the canvas. On save failure retain the draft and show
+**Retry save** in the same row.
 
-Use an ink blue sidebar (#17213B) for admin tools and a light sidebar for residents. Keep indigo actions (#4748C4), bilingual controls, and a pale neutral floor-plan surface. Move navigation above the house on small screens. In the editor, use drawing blue for placement, selection and keyboard focus. In the dashboard use indigo for selection, with readable text for connection and outcomes. Do not rely on color to distinguish a pending, rejected or timed-out action.
+## Verification sizes
 
-Keep the 3D overview above the fold at 1366×768. Give it roughly two thirds of the content width with independently scrolling device cards alongside. Show focused-room labels on the 2D plan and keep the daylight tools collapsible. Climate values, charts, override expiry, and offline feedback belong together. The activity assistant must disclose a local rule provider when that is the active implementation.
+Compare the dashboard, sign-in and editor at 1366 × 768 and the mobile
+dashboard at 390 × 844, including both languages and access roles. Exercise
+layout import, edits, save and reload. The activity assistant identifies its
+local rule provider. Keep simulated readings, controls and command feedback
+legible when a service is unavailable.

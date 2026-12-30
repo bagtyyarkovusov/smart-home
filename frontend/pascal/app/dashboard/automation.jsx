@@ -160,7 +160,7 @@ function Scenes(props) {
   </>
 }
 
-function Trend({ series, title, text, format = rounded, color = '#087768', steps = false }) {
+function Trend({ series, title, text, format = rounded, color = 'var(--haven-accent)', steps = false }) {
   const uid = useId()
   const first = series.at(0)
   const last = series.at(-1)
@@ -232,7 +232,7 @@ function ClimateRoom({ admin, home, scope, refresh, live, devices, text, send })
     {error && <p role="alert">{error}</p>}
     <div className="ha-trends">
       {['temperature', 'humidity'].map((key) => <Trend key={key} title={label(key)} text={text} format={(n) => value(key, n)}
-        color={key === 'humidity' ? '#2457b8' : '#087768'}
+        color={key === 'humidity' ? 'var(--haven-ice)' : 'var(--haven-accent)'}
         series={state.history.map((sample) => ({ time: sample.time, value: sample[key] }))} />)}
     </div>
     <div className="ha-strip">
